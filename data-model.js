@@ -42,7 +42,7 @@
       if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Некорректная запись задачи.');
       const title = cleanText(item.title, 500);
       if (!title) throw new Error('У задачи не указано название.');
-      const date = typeof item.date === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(item.date) ? item.date : '';
+      const date = typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : '';
       return { id: uniqueId(item), title, date, done: item.done === true };
     });
 
