@@ -11,12 +11,13 @@ WEBHOOK_SECRET=os.environ.get("TELEGRAM_WEBHOOK_SECRET","")
 DB_PATH=Path(os.environ.get("OPERATOR_DB_PATH","operator-data/operator.sqlite3"))
 MAX_BODY=64*1024
 PORT=int(os.environ.get("PORT","8080"))
+OWNER_CHAT_ID=os.environ.get("OWNER_CHAT_ID","").strip()
 # Утверждённый владельцем пакет. Не является разрешением принимать оплату.
 CATALOG_PRICE_500=900
 CATALOG_MAX_ITEMS=500
 CATALOG_DEADLINE_WORKDAYS=2
 PRIVACY_URL=os.environ.get("PRIVACY_URL","").strip()
-MENU=[["Узнать об услуге","Оставить заявку"],["Задать вопрос","Удалить мои данные"]]
+MENU=[["Узнать об услуге","Оставить заявку"],["Запросить счёт","Задать вопрос"],["Удалить мои данные"]]
 CONSENT=("Для ответа на заявку бот сохранит ваш Telegram ID и ответы о задаче. "
 "Не отправляйте пароли, данные третьих лиц и конфиденциальные каталоги. Политика: "+PRIVACY_URL+
 "\nСогласны на обработку этих данных для ответа на ваш запрос?")
@@ -80,6 +81,35 @@ def handle_update(update,db=None):
         send_message(chat_id,"Здравствуйте! Я помощник КаталогПрофи. Помогаю принять заявку на проверку Excel-каталога. Типовой пакет: до 500 товаров, 900 ₽, срок 2 рабочих дня после согласования файла и условий. Бот не принимает оплату. Нестандартные условия, возвраты и споры — владельцу.",MENU); return
     if text=="/privacy":
         send_message(chat_id,"Политика и контакты: "+PRIVACY_URL,MENU); return
+    if text.startswith(("/invoice_issued ","/paid ","/reply ")):
+        if not OWNER_CHAT_ID or str(chat_id)!=OWNER_CHAT_ID:
+            send_message(chat_id,"Команда доступна только владельцу.",MENU); return
+        command,_,argument=text.partition(" ")
+        parts=argument.split(" ",1)
+        if not parts or not parts[0].isdigit():
+            send_message(chat_id,"Формат: /invoice_issued ID, /paid ID или /reply ID текст",MENU); return
+        request_id=int(parts[0])
+        request=db.execute("SELECT chat_id,status FROM requests WHERE id=?",(request_id,)).fetchone()
+        if not request:
+            send_message(chat_id,"Заявка не найдена.",MENU); return
+        customer_id,status=request
+        if command=="/invoice_issued":
+            if status!="invoice_requested":
+                send_message(chat_id,"Счёт можно отметить только после запроса клиента и только один раз.",MENU); return
+            db.execute("UPDATE requests SET status='invoice_issued' WHERE id=?",(request_id,)); db.commit()
+            send_message(customer_id,"Владелец сообщил, что счёт выставлен через «Мой налог». Проверьте сообщение или реквизиты, которые он отправил отдельно. Оплата — переводом напрямую владельцу. Не отправляйте данные карты боту.",MENU)
+            send_message(chat_id,f"Заявка №{request_id}: счёт отмечен как выставленный. Отправьте сам счёт клиенту отдельно через «Мой налог».",MENU); return
+        if command=="/paid":
+            if status!="invoice_issued":
+                send_message(chat_id,"Отметить оплату можно только после выставления счёта. Сначала проверьте поступление денег в своём банке.",MENU); return
+            db.execute("UPDATE requests SET status='paid' WHERE id=?",(request_id,)); db.commit()
+            send_message(customer_id,"Владелец подтвердил поступление оплаты. Спасибо! Срок выполнения начинается после согласования исходного файла и состава работ.",MENU)
+            send_message(chat_id,f"Заявка №{request_id}: оплата отмечена вручную.",MENU); return
+        if command=="/reply":
+            if len(parts)<2 or not parts[1].strip():
+                send_message(chat_id,"Формат: /reply ID текст сообщения",MENU); return
+            send_message(customer_id,parts[1].strip(),MENU)
+            send_message(chat_id,f"Сообщение по заявке №{request_id} отправлено.",MENU); return
     if text in ("Удалить мои данные","/delete"):
         db.execute("DELETE FROM requests WHERE chat_id=?",(chat_id,))
         db.execute("DELETE FROM clients WHERE chat_id=?",(chat_id,)); db.commit()
@@ -125,6 +155,25 @@ def handle_update(update,db=None):
         else:
             answer="Заявка записана и передана на ручную оценку: стандартный тариф действует только для каталога до 500 товаров с понятным объёмом. Цена и срок будут согласованы владельцем. Бот не принимает оплату."
         send_message(chat_id,answer,MENU); return
+    if text=="Запросить счёт":
+        request=db.execute("SELECT id,volume,problem,status FROM requests WHERE chat_id=? ORDER BY id DESC LIMIT 1",(chat_id,)).fetchone()
+        if not request or request[3] not in ("standard_quote","invoice_requested"):
+            send_message(chat_id,"Сначала оставьте заявку. Запросить счёт можно после предварительного предложения по стандартному пакету.",MENU); return
+        if not OWNER_CHAT_ID:
+            send_message(chat_id,"Запрос счёта пока не подключён: владелец настраивает уведомления. Ничего оплачивать не нужно.",MENU); return
+        request_id,req_volume,req_problem,req_status=request
+        if req_status=="invoice_requested":
+            send_message(chat_id,"Запрос счёта уже передан владельцу. Дождитесь ответа; повторно отправлять не нужно.",MENU); return
+        notice=(f"Новый запрос счёта КаталогПрофи №{request_id}. Клиент Telegram ID: {chat_id}. "
+                f"Объём: {req_volume}. Задача: {req_problem}. Тариф: до 500 товаров — 900 ₽. "
+                f"Проверьте заявку, затем вручную выставьте счёт в «Мой налог» и отправьте его клиенту. "
+                f"После отправки отметьте: /invoice_issued {request_id}. После проверки поступления денег в банке отметьте: /paid {request_id}.")
+        try:
+            send_message(int(OWNER_CHAT_ID),notice)
+        except Exception:
+            send_message(chat_id,"Не удалось уведомить владельца. Попробуйте позже; счёт не запрошен.",MENU); return
+        db.execute("UPDATE requests SET status='invoice_requested' WHERE id=?",(request_id,)); db.commit()
+        send_message(chat_id,"Запрос счёта передан владельцу. Он проверит заявку, вручную выставит счёт в «Мой налог» и отправит его вам. Бот не принимает оплату и не видит ваш банковский счёт.",MENU); return
     if text=="Задать вопрос":
         db.execute("UPDATE clients SET state='question',updated_at=? WHERE chat_id=?",(now,chat_id)); db.commit()
         send_message(chat_id,"Напишите вопрос одним сообщением. Не прикладывайте файлы и секретные данные."); return

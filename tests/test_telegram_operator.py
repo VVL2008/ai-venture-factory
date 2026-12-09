@@ -7,11 +7,11 @@ bot=importlib.util.module_from_spec(SPEC); SPEC.loader.exec_module(bot)
 class BotTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory(); self.db=bot.connect_db(Path(self.tmp.name)/"test.sqlite3")
-  self.sent=[]; self.original=bot.send_message; self.old_privacy=bot.PRIVACY_URL
-  bot.PRIVACY_URL="https://example.org/privacy"
+  self.sent=[]; self.original=bot.send_message; self.old_privacy=bot.PRIVACY_URL; self.old_owner=bot.OWNER_CHAT_ID
+  bot.PRIVACY_URL="https://example.org/privacy"; bot.OWNER_CHAT_ID="999"
   bot.send_message=lambda chat_id,text,keyboard=None:self.sent.append((chat_id,text,keyboard))
  def tearDown(self):
-  bot.send_message=self.original; bot.PRIVACY_URL=self.old_privacy; self.db.close(); self.tmp.cleanup()
+  bot.send_message=self.original; bot.PRIVACY_URL=self.old_privacy; bot.OWNER_CHAT_ID=self.old_owner; self.db.close(); self.tmp.cleanup()
  def update(self,n,text="/start",kind="private"):
   bot.handle_update({"update_id":n,"message":{"chat":{"id":101,"type":kind},"text":text}},self.db)
  def apply_request(self,base,volume):
@@ -34,6 +34,16 @@ class BotTests(unittest.TestCase):
  def test_unknown_volume_goes_to_manual_review(self):
   self.apply_request(30,"много")
   self.assertEqual(self.db.execute("SELECT status FROM requests").fetchone()[0],"manual_review")
+ def test_manual_my_tax_invoice_and_payment_status(self):
+  self.apply_request(60,"около 300")
+  self.update(70,"Запросить счёт")
+  self.assertEqual(self.db.execute("SELECT status FROM requests").fetchone()[0],"invoice_requested")
+  self.assertTrue(any("Новый запрос счёта" in item[1] for item in self.sent))
+  bot.handle_update({"update_id":71,"message":{"chat":{"id":999,"type":"private"},"text":"/invoice_issued 1"}},self.db)
+  self.assertEqual(self.db.execute("SELECT status FROM requests").fetchone()[0],"invoice_issued")
+  self.assertTrue(any("счёт выставлен через" in item[1] for item in self.sent))
+  bot.handle_update({"update_id":72,"message":{"chat":{"id":999,"type":"private"},"text":"/paid 1"}},self.db)
+  self.assertEqual(self.db.execute("SELECT status FROM requests").fetchone()[0],"paid")
  def test_no_consent_no_request(self):
   self.update(40,"Оставить заявку"); self.update(41,"Не согласен")
   self.assertEqual(self.db.execute("SELECT COUNT(*) FROM requests").fetchone()[0],0)
