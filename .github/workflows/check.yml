@@ -33,8 +33,8 @@ jobs:
         run: |
           python tests/check_pwa.py
           python tests/check_catalog_landing.py
-          node tests/test_data_model.js
+          node tests/test_data_model.js\n          node tests/test_sales_model.js\n          python tests/check_sales_workspace.py
       - name: Проверить доступность опубликованных страниц
         run: |
           curl --fail --silent --show-error --location --retry 3 --retry-delay 5 --max-time 30 https://vvl2008.github.io/ai-venture-factory/ --output /dev/null
-          curl --fail --silent --show-error --location --retry 3 --retry-delay 5 --max-time 30 https://vvl2008.github.io/ai-venture-factory/catalog-profi/ --output /dev/null
+          curl --fail --silent --show-error --location --retry 3 --retry-delay 5 --max-time 30 https://vvl2008.github.io/ai-venture-factory/catalog-profi/ --output /dev/null\n          curl --fail --silent --show-error --location --retry 3 --retry-delay 5 --max-time 30 https://vvl2008.github.io/ai-venture-factory/sales/ --output /dev/null
