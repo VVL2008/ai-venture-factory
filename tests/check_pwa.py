@@ -82,6 +82,15 @@ if page_path.is_file():
         check(source_path.is_relative_to(ROOT) and source_path.is_file(),
               f"Не найден внешний JavaScript-файл: {source}")
 
+    required_ids = {
+        "clientForm", "taskForm", "leadForm", "exportBtn",
+        "restoreBtn", "importFile", "clearBtn", "installBtn",
+        "mClients", "mLeads", "mTasks", "mDone",
+        "clientsList", "tasksList", "leadRequests", "recent"
+    }
+    missing_controls = sorted(required_ids - id_set)
+    check(not missing_controls, "Отсутствуют обязательные элементы интерфейса: " + ", ".join(missing_controls))
+
     node = subprocess.run(["node", "--version"], capture_output=True, text=True)
     if node.returncode == 0:
         for number, script in enumerate(parser.inline_scripts, start=1):
@@ -95,6 +104,9 @@ if page_path.is_file():
             if source_path.is_file() and source_path.suffix == ".js":
                 result = subprocess.run(["node", "--check", str(source_path)], capture_output=True, text=True)
                 check(result.returncode == 0, f"Ошибка синтаксиса JavaScript, файл {source}: {result.stderr.strip()}")
+        service_worker = ROOT / "sw.js"
+        result = subprocess.run(["node", "--check", str(service_worker)], capture_output=True, text=True)
+        check(result.returncode == 0, f"Ошибка синтаксиса service worker: {result.stderr.strip()}")
     else:
         print("ПРЕДУПРЕЖДЕНИЕ: Node.js не найден, синтаксис JavaScript пропущен.")
 
@@ -110,6 +122,8 @@ if manifest_path.is_file():
 
 if worker_path.is_file():
     worker = worker_path.read_text(encoding="utf-8")
+    for required in ("self.skipWaiting()", "self.clients.claim()", "request.mode === 'navigate'", "url.origin !== self.location.origin"):
+        check(required in worker, f"В service worker отсутствует обязательная защита: {required}")
     assets_match = re.search(r"const\s+ASSETS\s*=\s*\[(.*?)\]", worker, re.S)
     if assets_match:
         assets = re.findall(r"['\"]([^'\"]+)['\"]", assets_match.group(1))
