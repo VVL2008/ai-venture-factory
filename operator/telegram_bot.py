@@ -12,7 +12,7 @@ DB_PATH=Path(os.environ.get("OPERATOR_DB_PATH","operator-data/operator.sqlite3")
 MAX_BODY=64*1024
 PORT=int(os.environ.get("PORT","8080"))
 PRICE_500=os.environ.get("CATALOG_PRICE_500","").strip()
-PRIVACY_URL=os.environ.get("PRIVACY_URL","https://vvl2008.github.io/ai-venture-factory/catalog-profi/")
+PRIVACY_URL=os.environ.get("PRIVACY_URL","").strip()
 MENU=[["Узнать об услуге","Оставить заявку"],["Задать вопрос","Удалить мои данные"]]
 CONSENT=("Для ответа на заявку бот сохранит ваш Telegram ID и ответы о задаче. "
 "Не отправляйте пароли, данные третьих лиц и конфиденциальные каталоги. Политика: "+PRIVACY_URL+
@@ -81,6 +81,8 @@ def handle_update(update,db=None):
     if text=="Узнать об услуге":
         send_message(chat_id,"Проверяем XLSX-каталоги: дубли артикулов, пропуски и ошибки цен, похожие товары. Похожие позиции не объединяются автоматически. Стоимость и срок подтверждаются после уточнения объёма.",MENU); return
     if text=="Оставить заявку":
+        if not PRIVACY_URL.startswith("https://"):
+            send_message(chat_id,"Приём заявок временно не включён: владелец ещё не настроил опубликованное уведомление об обработке персональных данных.",MENU); return
         db.execute("UPDATE clients SET state='consent',updated_at=? WHERE chat_id=?",(now,chat_id)); db.commit()
         send_message(chat_id,CONSENT,[["Согласен","Не согласен"],["/stop"]]); return
     if state=="consent":
