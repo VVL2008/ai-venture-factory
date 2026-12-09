@@ -17,6 +17,7 @@ class PageParser(HTMLParser):
         self.ids = []
         self.tabs = []
         self.inline_scripts = []
+        self.external_scripts = []
         self._script = False
         self._script_src = False
         self._buffer = []
@@ -30,6 +31,8 @@ class PageParser(HTMLParser):
         if tag == "script":
             self._script = True
             self._script_src = "src" in attrs
+            if self._script_src:
+                self.external_scripts.append(attrs["src"])
             self._buffer = []
 
     def handle_data(self, data):
@@ -71,6 +74,14 @@ if page_path.is_file():
     missing_ids = sorted(referenced_ids - id_set)
     check(not missing_ids, "В JavaScript используются отсутствующие id: " + ", ".join(missing_ids))
 
+    for required in ("const $ =", "const esc =", "function makeId", "const { STATUS, normalizeDatabase } = AIVFData"):
+        check(required in page, f"В приложении отсутствует обязательная функция или модуль: {required}")
+
+    for source in parser.external_scripts:
+        source_path = (ROOT / source.removeprefix("./")).resolve()
+        check(source_path.is_relative_to(ROOT) and source_path.is_file(),
+              f"Не найден внешний JavaScript-файл: {source}")
+
     node = subprocess.run(["node", "--version"], capture_output=True, text=True)
     if node.returncode == 0:
         for number, script in enumerate(parser.inline_scripts, start=1):
@@ -78,7 +89,12 @@ if page_path.is_file():
                 temp.write(script)
                 temp.flush()
                 result = subprocess.run(["node", "--check", temp.name], capture_output=True, text=True)
-                check(result.returncode == 0, f"Ошибка синтаксиса JavaScript, блок {number}: {result.stderr.strip()}")
+                check(result.returncode == 0, f"Ошибка синтаксиса JavaScript, встроенный блок {number}: {result.stderr.strip()}")
+        for source in parser.external_scripts:
+            source_path = (ROOT / source.removeprefix("./")).resolve()
+            if source_path.is_file() and source_path.suffix == ".js":
+                result = subprocess.run(["node", "--check", str(source_path)], capture_output=True, text=True)
+                check(result.returncode == 0, f"Ошибка синтаксиса JavaScript, файл {source}: {result.stderr.strip()}")
     else:
         print("ПРЕДУПРЕЖДЕНИЕ: Node.js не найден, синтаксис JavaScript пропущен.")
 
