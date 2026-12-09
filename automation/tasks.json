@@ -43,6 +43,12 @@
       "action": "проверка_панели_продаж",
       "enabled": true,
       "timeout_seconds": 60
+    },
+    {
+      "id": "персональные_обращения_и_воронка",
+      "action": "проверка_обращений",
+      "enabled": true,
+      "timeout_seconds": 60
     }
   ]
 }
