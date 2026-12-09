@@ -1,0 +1,39 @@
+name: Облачный исполнитель AI Venture Factory
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: облачный-исполнитель
+  cancel-in-progress: false
+
+jobs:
+  execute:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Получить проект
+        uses: actions/checkout@v4
+      - name: Установить Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Установить Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Выполнить очередь разрешённых задач
+        run: python automation/worker.py
+      - name: Сохранить отчёт выполнения
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: отчёт-облачного-исполнителя
+          path: automation-report/отчёт.md
+          if-no-files-found: warn
+          retention-days: 14
