@@ -74,6 +74,9 @@ if page_path.is_file():
     missing_ids = sorted(referenced_ids - id_set)
     check(not missing_ids, "В JavaScript используются отсутствующие id: " + ", ".join(missing_ids))
 
+    for required in ("const $ =", "const esc =", "function makeId", "const { STATUS, normalizeDatabase } = AIVFData"):
+        check(required in page, f"В приложении отсутствует обязательная функция или модуль: {required}")
+
     for source in parser.external_scripts:
         source_path = (ROOT / source.removeprefix("./")).resolve()
         check(source_path.is_relative_to(ROOT) and source_path.is_file(),
