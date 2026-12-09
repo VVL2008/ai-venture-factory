@@ -15,6 +15,9 @@ class LandingParser(HTMLParser):
         self.tags = []
         self.text = []
         self.forms = 0
+        self.inputs = []
+        self.scripts = []
+        self.in_script = False
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
@@ -23,9 +26,19 @@ class LandingParser(HTMLParser):
             self.links.append(values)
         if tag == "form":
             self.forms += 1
+        if tag in ("input", "select", "textarea"):
+            self.inputs.append(values)
+        if tag == "script":
+            self.in_script = True
 
     def handle_data(self, data):
         self.text.append(data)
+        if self.in_script:
+            self.scripts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self.in_script = False
 
 
 def check(condition, message):
@@ -49,6 +62,9 @@ for required in (
     "тестируемый прототип",
     "не объединяются автоматически",
     "не отправляйте конфиденциальные файлы",
+    "Получить оценку проверки каталога",
+    "самостоятельно отправить",
+    "сайт не сохраняет введённые данные",
 ):
     check(required.lower() in plain.lower(), "На странице отсутствует обязательный текст: " + required)
 
@@ -59,7 +75,11 @@ for link in telegram:
     rel = set(link.get("rel", "").split())
     check({"noopener", "noreferrer"}.issubset(rel), "Внешняя ссылка должна иметь noopener и noreferrer.")
 
-check(parser.forms == 0, "Публичная страница не должна собирать файлы или персональные данные через неподготовленную форму.")
+check(parser.forms == 1, "Должна быть одна форма запроса без загрузки файлов.")
+check(not any(item.get("type") == "file" for item in parser.inputs), "Форма не должна принимать файлы.")
+check(any(item.get("name") == "consent" and item.get("required") is not None for item in parser.inputs), "Не найдено обязательное согласие на переход в Telegram.")
+check("window.location.href" in "".join(parser.scripts), "Форма должна открывать Telegram только после ручной отправки формы.")
+check("encodeURIComponent" in "".join(parser.scripts), "Текст запроса должен безопасно кодироваться для ссылки Telegram.")
 check("<meta name=\"description\"" in html, "Отсутствует SEO description.")
 check("<html lang=\"ru\">" in html, "Не указан русский язык страницы.")
 
