@@ -17,7 +17,7 @@ assert.equal(metrics(db).unpaid,1500);
 assert.equal(metrics(db).orders,1);
 assert.equal(LEAD_STATUS.length,8);
 assert.equal(ORDER_STATUS.length,7);
-assert.throws(()=>normalize({leads:[],proposals:[],orders:[],payments:[],expenses:[],activities:[]}));
+assert.deepEqual(normalize({leads:[],proposals:[],orders:[],payments:[],expenses:[],activities:[]}),{leads:[],proposals:[],orders:[],payments:[],expenses:[],activities:[]});
 assert.throws(()=>normalize({leads:[{id:'x',company:'X'},{id:'x',company:'Y'}],proposals:[],orders:[],payments:[],expenses:[],activities:[]}));
 assert.throws(()=>normalize({leads:[],proposals:[],orders:[],payments:[{id:'p',amount:0}],expenses:[],activities:[]}));
 assert.throws(()=>normalize({leads:[],proposals:[{id:'p',title:''}],orders:[],payments:[],expenses:[],activities:[]}));
