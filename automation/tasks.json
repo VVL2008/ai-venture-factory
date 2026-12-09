@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "description": "Очередь безопасных автоматических задач AI Venture Factory",
+  "tasks": [
+    {"id": "структура_и_pwa", "action": "проверка_pwa", "enabled": true, "timeout_seconds": 120},
+    {"id": "страница_каталогпрофи", "action": "проверка_страницы", "enabled": true, "timeout_seconds": 120},
+    {"id": "модель_данных", "action": "проверка_модели", "enabled": true, "timeout_seconds": 120},
+    {"id": "контакт_на_странице", "action": "проверка_сервиса", "enabled": true, "timeout_seconds": 30},
+    {"id": "регламент_обработки_заказа", "action": "проверка_регламента", "enabled": true, "timeout_seconds": 30}
+  ]
+}
