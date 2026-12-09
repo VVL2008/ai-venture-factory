@@ -1,16 +1,23 @@
-name: Проверка PWA
+name: Проверка PWA и доступности сайта
 
 on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "0 */6 * * *"
 
 permissions:
   contents: read
 
+concurrency:
+  group: проверка-проекта-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Получить исходный код
         uses: actions/checkout@v4
@@ -27,3 +34,7 @@ jobs:
           python tests/check_pwa.py
           python tests/check_catalog_landing.py
           node tests/test_data_model.js
+      - name: Проверить доступность опубликованных страниц
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --retry-delay 5 --max-time 30 https://vvl2008.github.io/ai-venture-factory/ --output /dev/null
+          curl --fail --silent --show-error --location --retry 3 --retry-delay 5 --max-time 30 https://vvl2008.github.io/ai-venture-factory/catalog-profi/ --output /dev/null
