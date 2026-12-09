@@ -32,6 +32,7 @@
     .limits{background:#111e31;border:1px solid var(--line);border-left:3px solid var(--mint);border-radius:12px;padding:18px 20px;color:var(--muted);font-size:14px}
     .contact{background:linear-gradient(135deg,#182b46,#14283a);border:1px solid #344d6a;border-radius:22px;padding:30px}
     .contact p{color:var(--muted);max-width:650px}
+    .request-form{display:grid;gap:14px;max-width:680px;margin-top:22px}.request-form label{display:grid;gap:6px;font-weight:650}.request-form input,.request-form select,.request-form textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:#0b1525;color:var(--text);font:inherit}.request-form textarea{min-height:90px;resize:vertical}.request-form .consent{display:flex;align-items:flex-start;gap:10px;font-size:13px;font-weight:400;color:var(--muted)}.request-form .consent input{width:auto;margin-top:5px}.request-form button{border:0;cursor:pointer;font:inherit}.form-status{font-size:13px;color:var(--mint);min-height:1.4em}
     footer{border-top:1px solid var(--line);padding:22px 0;margin-top:44px;color:var(--muted);font-size:13px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
     @media(max-width:720px){.wrap{padding:18px}.hero{padding:56px 0 42px}.grid,.steps{grid-template-columns:1fr}.grid{margin-bottom:44px}.card{padding:19px}}
   </style>
@@ -86,10 +87,65 @@
     </section>
 
     <section class="contact" aria-labelledby="contact-title">
-      <h2 id="contact-title">Проверим, подходит ли это вашему каталогу</h2>
-      <p>Напишите, сколько примерно товаров в файле, как часто обновляется каталог и какие ошибки отнимают больше всего времени. Сначала согласуем формат и условия — не отправляйте конфиденциальные файлы или персональные данные до отдельного согласования безопасного способа передачи.</p>
-      <a class="button" href="https://t.me/Vovan_vladimir77" target="_blank" rel="noopener noreferrer">Написать в Telegram</a>
+      <h2 id="contact-title">Получить оценку проверки каталога</h2>
+      <p>Укажите только общие сведения — без названий компаний, контактов, артикулов и содержимого каталога. Нажатие на кнопку откроет Telegram с подготовленным сообщением. Ничего не отправится, пока вы сами не нажмёте «Отправить» в Telegram.</p>
+      <form class="request-form" id="request-form">
+        <label>Примерный размер каталога
+          <select name="volume" required>
+            <option value="">Выберите диапазон</option>
+            <option>До 300 товаров</option>
+            <option>301–1 000 товаров</option>
+            <option>1 001–5 000 товаров</option>
+            <option>Более 5 000 товаров</option>
+          </select>
+        </label>
+        <label>Что нужно проверить
+          <select name="problem" required>
+            <option value="">Выберите задачу</option>
+            <option>Дубли товаров и артикулов</option>
+            <option>Ошибки и пропуски в ценах</option>
+            <option>Похожие товары и характеристики</option>
+            <option>Полная проверка каталога</option>
+          </select>
+        </label>
+        <label>Как часто обновляется каталог
+          <select name="frequency">
+            <option>Разово</option>
+            <option>Каждую неделю</option>
+            <option>Каждый месяц</option>
+            <option>Чаще одного раза в неделю</option>
+          </select>
+        </label>
+        <label>Когда нужен результат
+          <select name="urgency">
+            <option>Срок не важен</option>
+            <option>В течение 1–2 рабочих дней</option>
+            <option>Как можно скорее</option>
+          </select>
+        </label>
+        <label class="consent"><input type="checkbox" name="consent" required> <span>Я согласен открыть Telegram и самостоятельно отправить указанные выше сведения для ответа на мой запрос. Понимаю, что сайт не сохраняет введённые данные и не отправляет их автоматически.</span></label>
+        <button class="button" type="submit">Подготовить запрос в Telegram</button>
+        <p class="form-status" id="form-status" role="status" aria-live="polite"></p>
+      </form>
+      <p class="note">Не прикладывайте файлы и не указывайте персональные или конфиденциальные данные. Способ безопасной передачи файла и стоимость согласуем отдельно.</p>
     </section>
+    <script>
+      document.getElementById("request-form").addEventListener("submit", function (event) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        if (!form.reportValidity()) return;
+        const data = new FormData(form);
+        const message = [
+          "Здравствуйте! Хочу узнать стоимость проверки каталога в КаталогПрофи.",
+          "Размер: " + data.get("volume"),
+          "Задача: " + data.get("problem"),
+          "Частота обновления: " + data.get("frequency"),
+          "Срок: " + data.get("urgency")
+        ].join("\\n");
+        document.getElementById("form-status").textContent = "Открываем Telegram. Проверьте текст и отправьте сообщение самостоятельно.";
+        window.location.href = "https://t.me/Vovan_vladimir77?text=" + encodeURIComponent(message);
+      });
+    </script>
 
     <footer>
       <span>КаталогПрофи · Проверка Excel-каталогов</span>
