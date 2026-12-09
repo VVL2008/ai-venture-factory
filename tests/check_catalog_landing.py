@@ -77,7 +77,7 @@ for link in telegram:
 
 check(parser.forms == 1, "Должна быть одна форма запроса без загрузки файлов.")
 check(not any(item.get("type") == "file" for item in parser.inputs), "Форма не должна принимать файлы.")
-check(any(item.get("name") == "consent" and item.get("required") is not None for item in parser.inputs), "Не найдено обязательное согласие на переход в Telegram.")
+check(any(item.get("name") == "consent" and "required" in item for item in parser.inputs), "Не найдено обязательное согласие на переход в Telegram.")
 check("window.location.href" in "".join(parser.scripts), "Форма должна открывать Telegram только после ручной отправки формы.")
 check("encodeURIComponent" in "".join(parser.scripts), "Текст запроса должен безопасно кодироваться для ссылки Telegram.")
 check("<meta name=\"description\"" in html, "Отсутствует SEO description.")
