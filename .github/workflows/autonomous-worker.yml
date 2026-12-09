@@ -1,6 +1,7 @@
 name: Облачный исполнитель AI Venture Factory
 
 on:
+  push:
   schedule:
     - cron: "17 */6 * * *"
   workflow_dispatch:
