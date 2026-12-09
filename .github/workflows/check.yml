@@ -38,7 +38,7 @@ jobs:
           python tests/check_sales_workspace.py
           python tests/check_outreach_page.py
           python tests/check_operator_foundation.py
-          python -m unittest tests/test_telegram_operator.py
+          python tests/test_telegram_operator.py
       - name: Проверить доступность опубликованных страниц
         run: |
           curl --fail --silent --show-error --location --retry 3 --retry-delay 5 --max-time 30 https://vvl2008.github.io/ai-venture-factory/ --output /dev/null
