@@ -105,4 +105,6 @@ $('incomeForm').onsubmit=e=>{e.preventDefault();const amount=Number($('incomeAmo
 $('expenseForm').onsubmit=e=>{e.preventDefault();const amount=Number($('expenseAmount').value);if(!(amount>0))return;financeEntries.unshift({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),type:'expense',amount,date:$('expenseDate').value,proof:$('expenseProof').value.trim(),description:$('expenseCategory').value.trim()});if(saveFinance())e.target.reset();$('expenseDate').value=new Date().toISOString().slice(0,10);};
 document.addEventListener('click',e=>{const id=e.target.dataset.deleteFinance;if(id&&confirm('Удалить финансовую запись?')){financeEntries=financeEntries.filter(x=>x.id!==id);saveFinance();}});
 $('financeExport').onclick=()=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const csv='\ufeff'+['Тип;Дата;Сумма;Описание;Подтверждение',...financeEntries.map(x=>[x.type==='income'?'Поступление':'Расход',x.date,x.amount,x.description,x.proof].map(q).join(';'))].join('\r\n');const a=document.createElement('a'),u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.href=u;a.download='catalogprofi-finance.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
-\nrender();\n</script></body></html>
+
+render();
+</script></body></html>
