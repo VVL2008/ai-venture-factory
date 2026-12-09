@@ -39,12 +39,18 @@ try {
 }
 
 function save() {
+  let previous = null;
   try {
+    previous = localStorage.getItem(KEY);
     localStorage.setItem(KEY, JSON.stringify(db));
     render();
     return true;
   } catch (error) {
-    alert('Браузер не смог сохранить изменения. Возможно, закончилось место. Экспортируйте резервную копию и освободите хранилище.');
+    if (previous !== null) {
+      try { db = normalizeDatabase(JSON.parse(previous)); } catch (restoreError) {}
+    }
+    render();
+    alert('Браузер не смог сохранить изменения. Предыдущие сохранённые записи восстановлены. Освободите место и повторите попытку.');
     return false;
   }
 }
