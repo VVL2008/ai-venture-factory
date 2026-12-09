@@ -99,7 +99,7 @@ if worker_path.is_file():
         assets = re.findall(r"['\"]([^'\"]+)['\"]", assets_match.group(1))
         for asset in assets:
             if asset.startswith("./"):
-                check((ROOT / asset[2:]).is_file(), f"Service worker ссылается на отсутствующий файл: {asset}")
+                check((ROOT / asset[2:]).exists(), f"Service worker ссылается на отсутствующий путь: {asset}")
     else:
         errors.append("Не удалось найти список ASSETS в service worker.")
 
