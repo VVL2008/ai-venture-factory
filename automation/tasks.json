@@ -2,6 +2,7 @@
   "version": 1,
   "description": "Очередь безопасных автоматических задач AI Venture Factory",
   "tasks": [
+    {"id":"каркас_telegram_оператора","action":"проверка_оператора","enabled":true,"timeout_seconds":60},
     {
       "id": "структура_и_pwa",
       "action": "проверка_pwa",
