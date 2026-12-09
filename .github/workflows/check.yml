@@ -23,4 +23,6 @@ jobs:
         with:
           node-version: "22"
       - name: Проверить структуру и синтаксис PWA
-        run: python tests/check_pwa.py
+        run: |
+          python tests/check_pwa.py
+          node tests/test_data_model.js
