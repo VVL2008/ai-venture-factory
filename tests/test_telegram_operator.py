@@ -7,10 +7,11 @@ bot=importlib.util.module_from_spec(SPEC); SPEC.loader.exec_module(bot)
 class BotTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory(); self.db=bot.connect_db(Path(self.tmp.name)/"test.sqlite3")
-  self.sent=[]; self.original=bot.send_message
+  self.sent=[]; self.original=bot.send_message; self.old_privacy=bot.PRIVACY_URL
+  bot.PRIVACY_URL="https://example.org/privacy"
   bot.send_message=lambda chat_id,text,keyboard=None:self.sent.append((chat_id,text,keyboard))
  def tearDown(self):
-  bot.send_message=self.original; self.db.close(); self.tmp.cleanup()
+  bot.send_message=self.original; bot.PRIVACY_URL=self.old_privacy; self.db.close(); self.tmp.cleanup()
  def update(self,n,text="/start",kind="private"):
   bot.handle_update({"update_id":n,"message":{"chat":{"id":101,"type":kind},"text":text}},self.db)
  def test_private_only(self):
