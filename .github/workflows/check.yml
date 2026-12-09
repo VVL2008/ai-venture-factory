@@ -1,0 +1,26 @@
+name: Проверка PWA
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Получить исходный код
+        uses: actions/checkout@v4
+      - name: Установить Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Установить Node.js для проверки JavaScript
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Проверить структуру и синтаксис PWA
+        run: python tests/check_pwa.py
