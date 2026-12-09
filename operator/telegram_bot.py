@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Минимальный Telegram-оператор КаталогПрофи: только личные чаты с ботом."""
 from __future__ import annotations
-import json, os, sqlite3, time
+import json, os, re, sqlite3, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -11,7 +11,10 @@ WEBHOOK_SECRET=os.environ.get("TELEGRAM_WEBHOOK_SECRET","")
 DB_PATH=Path(os.environ.get("OPERATOR_DB_PATH","operator-data/operator.sqlite3"))
 MAX_BODY=64*1024
 PORT=int(os.environ.get("PORT","8080"))
-PRICE_500=os.environ.get("CATALOG_PRICE_500","").strip()
+# Утверждённый владельцем пакет. Не является разрешением принимать оплату.
+CATALOG_PRICE_500=900
+CATALOG_MAX_ITEMS=500
+CATALOG_DEADLINE_WORKDAYS=2
 PRIVACY_URL=os.environ.get("PRIVACY_URL","").strip()
 MENU=[["Узнать об услуге","Оставить заявку"],["Задать вопрос","Удалить мои данные"]]
 CONSENT=("Для ответа на заявку бот сохранит ваш Telegram ID и ответы о задаче. "
@@ -45,6 +48,12 @@ def send_message(chat_id,text,keyboard=None):
     if keyboard: payload["reply_markup"]={"keyboard":keyboard,"resize_keyboard":True}
     telegram_call("sendMessage",payload)
 
+def catalog_count(value):
+    numbers=re.findall(r"\d+",value.replace(" ",""))
+    if not numbers: return None
+    try: return int("".join(numbers))
+    except ValueError: return None
+
 def handle_update(update,db=None):
     db=db or connect_db()
     update_id=update.get("update_id")
@@ -68,7 +77,7 @@ def handle_update(update,db=None):
         db.commit(); row=("idle",None,None,None,None,None)
     state,consent_at,name,volume,problem,frequency=row
     if text=="/start":
-        send_message(chat_id,"Здравствуйте! Я помощник КаталогПрофи. Помогаю принять заявку на проверку Excel-каталога. Оплата и нестандартные условия пока обрабатываются человеком.",MENU); return
+        send_message(chat_id,"Здравствуйте! Я помощник КаталогПрофи. Помогаю принять заявку на проверку Excel-каталога. Типовой пакет: до 500 товаров, 900 ₽, срок 2 рабочих дня после согласования файла и условий. Бот не принимает оплату. Нестандартные условия, возвраты и споры — владельцу.",MENU); return
     if text=="/privacy":
         send_message(chat_id,"Политика и контакты: "+PRIVACY_URL,MENU); return
     if text in ("Удалить мои данные","/delete"):
@@ -79,7 +88,7 @@ def handle_update(update,db=None):
         db.execute("UPDATE clients SET state='idle',updated_at=? WHERE chat_id=?",(now,chat_id)); db.commit()
         send_message(chat_id,"Диалог остановлен. Для нового обращения отправьте /start.",MENU); return
     if text=="Узнать об услуге":
-        send_message(chat_id,"Проверяем XLSX-каталоги: дубли артикулов, пропуски и ошибки цен, похожие товары. Похожие позиции не объединяются автоматически. Стоимость и срок подтверждаются после уточнения объёма.",MENU); return
+        send_message(chat_id,"Проверяем XLSX-каталоги: дубли артикулов, пропуски и ошибки цен, похожие товары. Похожие позиции не объединяются автоматически. Стандартный пакет: до 500 товаров — 900 ₽, срок 2 рабочих дня после согласования файла и условий. Оплата пока оформляется только владельцем вручную после проверки платёжного провайдера.",MENU); return
     if text=="Оставить заявку":
         if not PRIVACY_URL.startswith("https://"):
             send_message(chat_id,"Приём заявок временно не включён: владелец ещё не настроил опубликованное уведомление об обработке персональных данных.",MENU); return
@@ -95,7 +104,7 @@ def handle_update(update,db=None):
         send_message(chat_id,"Как к вам обращаться? Можно указать имя или название компании."); return
     if state=="name":
         db.execute("UPDATE clients SET name=?,state='volume',updated_at=? WHERE chat_id=?",(text,now,chat_id)); db.commit()
-        send_message(chat_id,"Сколько примерно товаров в каталоге?"); return
+        send_message(chat_id,"Сколько примерно товаров в каталоге? Укажите число."); return
     if state=="volume":
         db.execute("UPDATE clients SET volume=?,state='problem',updated_at=? WHERE chat_id=?",(text,now,chat_id)); db.commit()
         send_message(chat_id,"Что проверить: дубли, цены, похожие товары или всё вместе?"); return
@@ -104,11 +113,18 @@ def handle_update(update,db=None):
         send_message(chat_id,"Как часто обновляется каталог: разово, еженедельно или ежемесячно?"); return
     if state=="frequency":
         db.execute("UPDATE clients SET frequency=?,state='idle',updated_at=? WHERE chat_id=?",(text,now,chat_id))
-        db.execute("""INSERT INTO requests(chat_id,name,volume,problem,frequency,created_at)
-          SELECT chat_id,name,volume,problem,frequency,? FROM clients WHERE chat_id=?""",(now,chat_id))
+        count=catalog_count(volume or "")
+        standard=count is not None and 0<count<=CATALOG_MAX_ITEMS
+        status="standard_quote" if standard else "manual_review"
+        db.execute("""INSERT INTO requests(chat_id,name,volume,problem,frequency,status,created_at)
+          SELECT chat_id,name,volume,problem,frequency,?,? FROM clients WHERE chat_id=?""",(status,now,chat_id))
         db.commit()
-        price=("Тариф до 500 товаров: "+PRICE_500+" ₽. ") if PRICE_500.isdigit() else "Фиксированный тариф ещё не опубликован. "
-        send_message(chat_id,"Заявка записана. "+price+"До начала работы подтвердим условия и безопасную передачу файла. Оплата и спорные вопросы — под контролем владельца.",MENU); return
+        if standard:
+            answer=(f"Заявка записана. По указанному объёму подходит стандартный пакет: до {CATALOG_MAX_ITEMS} товаров — {CATALOG_PRICE_500} ₽, срок {CATALOG_DEADLINE_WORKDAYS} рабочих дня. "
+            "Это предварительное предложение, не подтверждение заказа и не платёжная ссылка. Владелец проверит задачу и согласует безопасную передачу файла. Оплата ботом отключена.")
+        else:
+            answer="Заявка записана и передана на ручную оценку: стандартный тариф действует только для каталога до 500 товаров с понятным объёмом. Цена и срок будут согласованы владельцем. Бот не принимает оплату."
+        send_message(chat_id,answer,MENU); return
     if text=="Задать вопрос":
         db.execute("UPDATE clients SET state='question',updated_at=? WHERE chat_id=?",(now,chat_id)); db.commit()
         send_message(chat_id,"Напишите вопрос одним сообщением. Не прикладывайте файлы и секретные данные."); return
@@ -136,7 +152,7 @@ def make_handler():
                 self.send_response(200); self.end_headers(); self.wfile.write(b"ok")
             except Exception:
                 self.send_error(400)
-        def log_message(self,fmt,*args): print("[оператор] "+(fmt%args))
+        def log_message(self,fmt,*args): print("[оператор] запрос обработан")
     return Handler
 
 def main():

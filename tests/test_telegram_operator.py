@@ -14,18 +14,30 @@ class BotTests(unittest.TestCase):
   bot.send_message=self.original; bot.PRIVACY_URL=self.old_privacy; self.db.close(); self.tmp.cleanup()
  def update(self,n,text="/start",kind="private"):
   bot.handle_update({"update_id":n,"message":{"chat":{"id":101,"type":kind},"text":text}},self.db)
+ def apply_request(self,base,volume):
+  for n,t in enumerate(["Оставить заявку","Согласен","Клиент",volume,"Дубли и цены","Разово"],base): self.update(n,t)
  def test_private_only(self):
   self.update(1,kind="group"); self.assertEqual(self.sent,[])
  def test_duplicate_update(self):
   self.update(2); self.update(2); self.assertEqual(len(self.sent),1)
- def test_consent_request_flow(self):
-  for n,t in enumerate(["Оставить заявку","Согласен","Клиент","до 500","Дубли и цены","Разово"],3): self.update(n,t)
-  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM requests").fetchone()[0],1)
-  self.assertIsNotNone(self.db.execute("SELECT consent_at FROM clients WHERE chat_id=101").fetchone()[0])
+ def test_consent_request_flow_and_approved_tariff(self):
+  self.apply_request(3,"около 400")
+  row=self.db.execute("SELECT status,volume FROM requests").fetchone()
+  self.assertEqual(row,("standard_quote","около 400"))
+  self.assertIn("900 ₽",self.sent[-1][1]); self.assertIn("2 рабочих дня",self.sent[-1][1])
+  self.assertIn("не платёжная ссылка",self.sent[-1][1])
+ def test_over_limit_goes_to_manual_review(self):
+  self.apply_request(20,"750")
+  row=self.db.execute("SELECT status FROM requests").fetchone()
+  self.assertEqual(row[0],"manual_review")
+  self.assertIn("ручную оценку",self.sent[-1][1])
+ def test_unknown_volume_goes_to_manual_review(self):
+  self.apply_request(30,"много")
+  self.assertEqual(self.db.execute("SELECT status FROM requests").fetchone()[0],"manual_review")
  def test_no_consent_no_request(self):
-  self.update(10,"Оставить заявку"); self.update(11,"Не согласен")
+  self.update(40,"Оставить заявку"); self.update(41,"Не согласен")
   self.assertEqual(self.db.execute("SELECT COUNT(*) FROM requests").fetchone()[0],0)
  def test_delete(self):
-  self.update(12,"Оставить заявку"); self.update(13,"Согласен"); self.update(14,"/delete")
+  self.update(50,"Оставить заявку"); self.update(51,"Согласен"); self.update(52,"/delete")
   self.assertEqual(self.db.execute("SELECT COUNT(*) FROM clients").fetchone()[0],0)
 if __name__=="__main__": unittest.main()
