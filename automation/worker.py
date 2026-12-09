@@ -20,6 +20,7 @@ ALLOWED = {
     "проверка_модели": ["node", "tests/test_data_model.js"],
     "проверка_модели_продаж": ["node", "tests/test_sales_model.js"],
     "проверка_панели_продаж": [sys.executable, "tests/check_sales_workspace.py"],
+    "проверка_обращений": [sys.executable, "tests/check_outreach_page.py"],
     "проверка_сервиса": [sys.executable, "-c",
         "from pathlib import Path; p=Path('catalog-profi/index.html'); "
         "s=p.read_text(encoding='utf-8'); "
