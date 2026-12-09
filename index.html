@@ -17,24 +17,235 @@
 <section id="reports" class="section"><h2>Отчёты и данные</h2><div class="card"><div class="row"><div><strong>Резервная копия</strong><div class="small">Экспорт и восстановление клиентов, задач и критериев поиска.</div></div><div class="row"><button class="primary" id="exportBtn">Экспорт JSON</button><button id="restoreBtn">Восстановить JSON</button><input id="importFile" type="file" accept=".json,application/json" hidden></div></div><p class="small">При восстановлении текущие записи будут заменены данными из выбранной копии.</p><div class="row" style="margin-top:20px"><div><strong>Очистить данные</strong><div class="small">Удалит записи в этом браузере.</div></div><button class="danger" id="clearBtn">Очистить</button></div></div></section>
 <footer>AI Venture Factory · Первая Android-версия · Данные хранятся в этом браузере на этом устройстве.</footer></main>
 <script>
-const KEY='aivf_v1';let db;try{db=JSON.parse(localStorage.getItem(KEY))||{clients:[],tasks:[],leads:[]}}catch(e){db={clients:[],tasks:[],leads:[]}}
-const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function save(){try{localStorage.setItem(KEY,JSON.stringify(db));render()}catch(error){alert('Не удалось сохранить данные в браузере. Экспортируй резервную копию и освободи место в хранилище.');}}
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,.section').forEach(x=>x.classList.remove('active'));b.classList.add('active');$(b.dataset.tab).classList.add('active')});
-$('clientForm').onsubmit=e=>{e.preventDefault();db.clients.unshift({id:Date.now(),name:$('cName').value.trim(),contact:$('cContact').value.trim(),status:$('cStatus').value});e.target.reset();save()};
-$('taskForm').onsubmit=e=>{e.preventDefault();db.tasks.unshift({id:Date.now(),title:$('tTitle').value.trim(),date:$('tDate').value,done:false});e.target.reset();save()};
-$('leadForm').onsubmit=e=>{e.preventDefault();db.leads.unshift({id:Date.now(),niche:$('lNiche').value.trim(),place:$('lPlace').value.trim(),need:$('lNeed').value.trim()});e.target.reset();save()};
-function render(){
-$('mClients').textContent=db.clients.length;$('mLeads').textContent=db.leads.length;$('mTasks').textContent=db.tasks.filter(t=>!t.done).length;$('mDone').textContent=db.tasks.filter(t=>t.done).length;
-$('clientsList').innerHTML=db.clients.length?db.clients.map(c=>`<div class="item"><div class="row"><strong>${esc(c.name)}</strong><span class="pill">${esc(c.status)}</span></div><div class="meta">${esc(c.contact||'Контакт не указан')}</div><button class="danger" data-del-client="${c.id}">Удалить</button></div>`).join(''):'<div class="empty">Клиентов пока нет.</div>';
-$('recent').innerHTML=db.clients.length?db.clients.slice(0,4).map(c=>`<div class="item"><strong>${esc(c.name)}</strong><div class="meta">${esc(c.status)}</div></div>`).join(''):'<div class="empty">Добавь первого клиента во вкладке «Клиенты».</div>';
-$('tasksList').innerHTML=db.tasks.length?db.tasks.map(t=>`<div class="item"><div class="row"><strong>${esc(t.title)}</strong><span class="pill">${t.done?'Готово':'В работе'}</span></div><div class="meta">${esc(t.date||'Без срока')}</div><button data-toggle="${t.id}">${t.done?'Вернуть':'Завершить'}</button> <button class="danger" data-del-task="${t.id}">Удалить</button></div>`).join(''):'<div class="empty">Задач пока нет.</div>';
-$('leadRequests').innerHTML=db.leads.length?db.leads.map(l=>`<div class="item"><strong>${esc(l.niche)}</strong><div class="meta">${esc(l.place||'Место не указано')} · ${esc(l.need||'Предложение не указано')}</div><button class="danger" data-del-lead="${l.id}">Удалить</button></div>`).join(''):'<div class="empty">Критерии ещё не добавлены.</div>';
+const KEY = 'aivf_v1';
+const STATUS = ['Новый', 'Связались', 'Переговоры', 'Клиент', 'Не подходит'];
+const MAX_ITEMS = 10000;
+const MAX_TEXT = 2000;
+const $ = id => document.getElementById(id);
+const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[char]));
+
+function makeId() {
+  return globalThis.crypto?.randomUUID?.() || (Date.now().toString(36) + Math.random().toString(36).slice(2));
 }
-document.addEventListener('click',e=>{let b=e.target;if(b.dataset.delClient){db.clients=db.clients.filter(x=>x.id!=b.dataset.delClient);save()}if(b.dataset.delTask){db.tasks=db.tasks.filter(x=>x.id!=b.dataset.delTask);save()}if(b.dataset.toggle){let t=db.tasks.find(x=>x.id==b.dataset.toggle);if(t)t.done=!t.done;save()}if(b.dataset.delLead){db.leads=db.leads.filter(x=>x.id!=b.dataset.delLead);save()}});
-$('exportBtn').onclick=()=>{let a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));a.href=u;a.download='ai-venture-factory-backup.json';a.click();URL.revokeObjectURL(u)};
-$('restoreBtn').onclick=()=> $('importFile').click();
-$('importFile').onchange=async e=>{const file=e.target.files&&e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());const validList=key=>Array.isArray(data[key])&&data[key].every(item=>item&&typeof item==='object'&&!Array.isArray(item));if(!data||!validList('clients')||!validList('tasks')||!validList('leads'))throw new Error('Файл не похож на резервную копию AI Venture Factory.');if(!confirm('Заменить текущие записи данными из резервной копии?'))return;db={clients:data.clients,tasks:data.tasks,leads:data.leads};save();alert('Резервная копия восстановлена.');}catch(error){alert('Не удалось восстановить копию: '+error.message);}finally{e.target.value='';}};
-$('clearBtn').onclick=()=>{if(confirm('Удалить все данные этой панели из текущего браузера?')){db={clients:[],tasks:[],leads:[]};save()}};render();
-let installPrompt=null;const installBtn=$('installBtn');window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;installBtn.hidden=false});installBtn.addEventListener('click',async()=>{if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;installBtn.hidden=true});window.addEventListener('appinstalled',()=>{installBtn.hidden=true});if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}))}
+
+function cleanText(value, limit = MAX_TEXT) {
+  return typeof value === 'string' ? value.trim().slice(0, limit) : '';
+}
+
+function normalizeDatabase(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('Неверная структура файла.');
+  }
+  for (const key of ['clients', 'tasks', 'leads']) {
+    if (!Array.isArray(data[key]) || data[key].length > MAX_ITEMS) {
+      throw new Error('В файле отсутствует список «' + key + '» или он слишком большой.');
+    }
+  }
+
+  const ids = new Set();
+  const uniqueId = item => {
+    const id = (typeof item.id === 'string' || typeof item.id === 'number') ? String(item.id) : '';
+    if (!id || ids.has(id)) throw new Error('Найдены пустые или повторяющиеся идентификаторы записей.');
+    ids.add(id);
+    return id;
+  };
+
+  const clients = data.clients.map(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Некорректная запись клиента.');
+    const status = STATUS.includes(item.status) ? item.status : 'Новый';
+    const name = cleanText(item.name, 250);
+    if (!name) throw new Error('У клиента не указано название.');
+    return { id: uniqueId(item), name, contact: cleanText(item.contact, 500), status };
+  });
+  const tasks = data.tasks.map(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Некорректная запись задачи.');
+    const title = cleanText(item.title, 500);
+    if (!title) throw new Error('У задачи не указано название.');
+    const date = typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : '';
+    return { id: uniqueId(item), title, date, done: item.done === true };
+  });
+  const leads = data.leads.map(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Некорректная запись критерия поиска.');
+    const niche = cleanText(item.niche, 250);
+    if (!niche) throw new Error('У критерия поиска не указана ниша.');
+    return { id: uniqueId(item), niche, place: cleanText(item.place, 250), need: cleanText(item.need, 500) };
+  });
+  return { clients, tasks, leads };
+}
+
+let db;
+let loadWarning = '';
+try {
+  const saved = localStorage.getItem(KEY);
+  db = saved ? normalizeDatabase(JSON.parse(saved)) : { clients: [], tasks: [], leads: [] };
+} catch (error) {
+  db = { clients: [], tasks: [], leads: [] };
+  loadWarning = 'Не удалось прочитать сохранённые данные. Старые записи не перезаписывались. Если есть резервная копия, восстановите её во вкладке «Отчёты».';
+}
+
+function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(db));
+    render();
+    return true;
+  } catch (error) {
+    alert('Браузер не смог сохранить изменения. Возможно, закончилось место. Экспортируйте резервную копию и освободите хранилище.');
+    return false;
+  }
+}
+
+document.querySelectorAll('nav button').forEach(button => {
+  button.onclick = () => {
+    document.querySelectorAll('nav button, .section').forEach(element => element.classList.remove('active'));
+    button.classList.add('active');
+    $(button.dataset.tab).classList.add('active');
+  };
+});
+
+$('clientForm').onsubmit = event => {
+  event.preventDefault();
+  const name = $('cName').value.trim();
+  if (!name) return;
+  db.clients.unshift({ id: makeId(), name, contact: $('cContact').value.trim(), status: $('cStatus').value });
+  if (save()) event.target.reset();
+};
+
+$('taskForm').onsubmit = event => {
+  event.preventDefault();
+  const title = $('tTitle').value.trim();
+  if (!title) return;
+  db.tasks.unshift({ id: makeId(), title, date: $('tDate').value, done: false });
+  if (save()) event.target.reset();
+};
+
+$('leadForm').onsubmit = event => {
+  event.preventDefault();
+  const niche = $('lNiche').value.trim();
+  if (!niche) return;
+  db.leads.unshift({ id: makeId(), niche, place: $('lPlace').value.trim(), need: $('lNeed').value.trim() });
+  if (save()) event.target.reset();
+};
+
+function render() {
+  $('mClients').textContent = db.clients.length;
+  $('mLeads').textContent = db.leads.length;
+  $('mTasks').textContent = db.tasks.filter(task => !task.done).length;
+  $('mDone').textContent = db.tasks.filter(task => task.done).length;
+
+  $('clientsList').innerHTML = db.clients.length ? db.clients.map(client => `
+    <div class="item">
+      <div class="row"><strong>${esc(client.name)}</strong>
+        <select class="field" style="max-width:170px" data-status-client="${esc(client.id)}" aria-label="Статус клиента">
+          ${STATUS.map(status => `<option ${client.status === status ? 'selected' : ''}>${status}</option>`).join('')}
+        </select>
+      </div>
+      <div class="meta">${esc(client.contact || 'Контакт не указан')}</div>
+      <button class="danger" data-del-client="${esc(client.id)}">Удалить</button>
+    </div>`).join('') : '<div class="empty">Клиентов пока нет.</div>';
+
+  $('recent').innerHTML = db.clients.length ? db.clients.slice(0, 4).map(client => `
+    <div class="item"><strong>${esc(client.name)}</strong><div class="meta">${esc(client.status)}</div></div>`).join('') :
+    '<div class="empty">Добавь первого клиента во вкладке «Клиенты».</div>';
+
+  $('tasksList').innerHTML = db.tasks.length ? db.tasks.map(task => `
+    <div class="item">
+      <div class="row"><strong>${esc(task.title)}</strong><span class="pill">${task.done ? 'Готово' : 'В работе'}</span></div>
+      <div class="meta">${esc(task.date || 'Без срока')}</div>
+      <button data-toggle="${esc(task.id)}">${task.done ? 'Вернуть' : 'Завершить'}</button>
+      <button class="danger" data-del-task="${esc(task.id)}">Удалить</button>
+    </div>`).join('') : '<div class="empty">Задач пока нет.</div>';
+
+  $('leadRequests').innerHTML = db.leads.length ? db.leads.map(lead => `
+    <div class="item"><strong>${esc(lead.niche)}</strong>
+      <div class="meta">${esc(lead.place || 'Место не указано')} · ${esc(lead.need || 'Предложение не указано')}</div>
+      <button class="danger" data-del-lead="${esc(lead.id)}">Удалить</button>
+    </div>`).join('') : '<div class="empty">Критерии ещё не добавлены.</div>';
+}
+
+document.addEventListener('click', event => {
+  const button = event.target;
+  if (button.dataset.delClient) db.clients = db.clients.filter(item => String(item.id) !== button.dataset.delClient);
+  else if (button.dataset.delTask) db.tasks = db.tasks.filter(item => String(item.id) !== button.dataset.delTask);
+  else if (button.dataset.toggle) {
+    const task = db.tasks.find(item => String(item.id) === button.dataset.toggle);
+    if (task) task.done = !task.done;
+  } else if (button.dataset.delLead) db.leads = db.leads.filter(item => String(item.id) !== button.dataset.delLead);
+  else return;
+  save();
+});
+
+document.addEventListener('change', event => {
+  const id = event.target.dataset.statusClient;
+  if (!id) return;
+  const client = db.clients.find(item => String(item.id) === id);
+  if (client && STATUS.includes(event.target.value)) {
+    client.status = event.target.value;
+    save();
+  }
+});
+
+$('exportBtn').onclick = () => {
+  const backup = {
+    format: 'ai-venture-factory-backup',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    ...db
+  };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'ai-venture-factory-backup.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+$('restoreBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = async event => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  try {
+    if (file.size > 5 * 1024 * 1024) throw new Error('Размер резервной копии превышает 5 МБ.');
+    const imported = normalizeDatabase(JSON.parse(await file.text()));
+    if (!confirm('Заменить текущие записи данными из резервной копии? Перед этим рекомендуется скачать текущую копию.')) return;
+    const previous = db;
+    db = imported;
+    if (save()) alert('Резервная копия восстановлена.');
+    else db = previous;
+  } catch (error) {
+    alert('Не удалось восстановить копию: ' + error.message);
+  } finally {
+    event.target.value = '';
+  }
+};
+
+$('clearBtn').onclick = () => {
+  if (!confirm('Удалить все данные этой панели из текущего браузера? Сначала скачайте резервную копию, если она нужна.')) return;
+  const previous = db;
+  db = { clients: [], tasks: [], leads: [] };
+  if (!save()) db = previous;
+};
+
+render();
+if (loadWarning) alert(loadWarning);
+
+let installPrompt = null;
+const installBtn = $('installBtn');
+window.addEventListener('beforeinstallprompt', event => {
+  event.preventDefault();
+  installPrompt = event;
+  installBtn.hidden = false;
+});
+installBtn.addEventListener('click', async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null;
+  installBtn.hidden = true;
+});
+window.addEventListener('appinstalled', () => { installBtn.hidden = true; });
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
 </script></body></html>
