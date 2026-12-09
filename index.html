@@ -16,64 +16,10 @@
 <section id="tasks" class="section"><h2>Задачи</h2><p class="muted">Записывай следующие шаги.</p><div class="card" style="margin:15px 0"><form id="taskForm" class="formrow"><input class="field" id="tTitle" placeholder="Название задачи" required><input class="field" id="tDate" type="date"><button class="primary">Добавить</button></form></div><div id="tasksList" class="list"></div></section>
 <section id="reports" class="section"><h2>Отчёты и данные</h2><div class="card"><div class="row"><div><strong>Резервная копия</strong><div class="small">Экспорт и восстановление клиентов, задач и критериев поиска.</div></div><div class="row"><button class="primary" id="exportBtn">Экспорт JSON</button><button id="restoreBtn">Восстановить JSON</button><input id="importFile" type="file" accept=".json,application/json" hidden></div></div><p class="small">При восстановлении текущие записи будут заменены данными из выбранной копии.</p><div class="row" style="margin-top:20px"><div><strong>Очистить данные</strong><div class="small">Удалит записи в этом браузере.</div></div><button class="danger" id="clearBtn">Очистить</button></div></div></section>
 <footer>AI Venture Factory · Первая Android-версия · Данные хранятся в этом браузере на этом устройстве.</footer></main>
+<script src="./data-model.js"></script>
 <script>
 const KEY = 'aivf_v1';
-const STATUS = ['Новый', 'Связались', 'Переговоры', 'Клиент', 'Не подходит'];
-const MAX_ITEMS = 10000;
-const MAX_TEXT = 2000;
-const $ = id => document.getElementById(id);
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[char]));
-
-function makeId() {
-  return globalThis.crypto?.randomUUID?.() || (Date.now().toString(36) + Math.random().toString(36).slice(2));
-}
-
-function cleanText(value, limit = MAX_TEXT) {
-  return typeof value === 'string' ? value.trim().slice(0, limit) : '';
-}
-
-function normalizeDatabase(data) {
-  if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    throw new Error('Неверная структура файла.');
-  }
-  for (const key of ['clients', 'tasks', 'leads']) {
-    if (!Array.isArray(data[key]) || data[key].length > MAX_ITEMS) {
-      throw new Error('В файле отсутствует список «' + key + '» или он слишком большой.');
-    }
-  }
-
-  const ids = new Set();
-  const uniqueId = item => {
-    const id = (typeof item.id === 'string' || typeof item.id === 'number') ? String(item.id) : '';
-    if (!id || ids.has(id)) throw new Error('Найдены пустые или повторяющиеся идентификаторы записей.');
-    ids.add(id);
-    return id;
-  };
-
-  const clients = data.clients.map(item => {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Некорректная запись клиента.');
-    const status = STATUS.includes(item.status) ? item.status : 'Новый';
-    const name = cleanText(item.name, 250);
-    if (!name) throw new Error('У клиента не указано название.');
-    return { id: uniqueId(item), name, contact: cleanText(item.contact, 500), status };
-  });
-  const tasks = data.tasks.map(item => {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Некорректная запись задачи.');
-    const title = cleanText(item.title, 500);
-    if (!title) throw new Error('У задачи не указано название.');
-    const date = typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : '';
-    return { id: uniqueId(item), title, date, done: item.done === true };
-  });
-  const leads = data.leads.map(item => {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Некорректная запись критерия поиска.');
-    const niche = cleanText(item.niche, 250);
-    if (!niche) throw new Error('У критерия поиска не указана ниша.');
-    return { id: uniqueId(item), niche, place: cleanText(item.place, 250), need: cleanText(item.need, 500) };
-  });
-  return { clients, tasks, leads };
-}
+const { STATUS, normalizeDatabase } = AIVFData;
 
 let db;
 let loadWarning = '';
