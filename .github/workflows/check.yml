@@ -40,4 +40,6 @@ jobs:
         run: |
           curl --fail --silent --show-error --location --retry 3 --retry-delay 5 --max-time 30 https://vvl2008.github.io/ai-venture-factory/ --output /dev/null
           curl --fail --silent --show-error --location --retry 3 --retry-delay 5 --max-time 30 https://vvl2008.github.io/ai-venture-factory/catalog-profi/ --output /dev/null
-      - name: Проверить опубликованную панель продаж после обновления основной ветки\n        if: github.ref == 'refs/heads/main'\n        run: curl --fail --silent --show-error --location --retry 3 --retry-delay 5 --max-time 30 https://vvl2008.github.io/ai-venture-factory/sales/ --output /dev/null
+      - name: Проверить опубликованную панель продаж после обновления основной ветки
+        if: github.ref == 'refs/heads/main'
+        run: curl --fail --silent --show-error --location --retry 3 --retry-delay 5 --max-time 30 https://vvl2008.github.io/ai-venture-factory/sales/ --output /dev/null
