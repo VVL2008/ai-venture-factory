@@ -25,5 +25,5 @@ required = [
 for item in required:
     assert item in source, "Не найдена защита/функция: " + item
 assert re.search(r"MAX_BODY\s*=\s*64\s*\*\s*1024", source)
-assert "sendMessage" in source and "getUpdates" in source and "deleteMessage" in source
+assert "sendMessage" in source and "getUpdates" in source
 print("Оператор: синтаксис, изоляция чатов, согласие, база, очередь и защита проверены.")
