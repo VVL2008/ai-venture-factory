@@ -3,6 +3,8 @@ import hmac
 import importlib.util
 import json
 import os
+import io
+import zipfile
 import sys
 import tempfile
 import time
@@ -32,12 +34,11 @@ class IntegrationTests(unittest.TestCase):
  def test_xlsx_validation_and_private_storage(self):
   for key in ["FILE_INTAKE_ENABLED","PD_FILE_STORAGE_REVIEWED","FILE_ANTIVIRUS_REVIEWED"]:
    os.environ[key]="1"
-  try:
-   from openpyxl import Workbook
-  except ImportError:
-   self.skipTest("openpyxl отсутствует в тестовом окружении")
-  import io
-  wb=Workbook(); wb.active["A1"]="товар"; stream=io.BytesIO(); wb.save(stream); data=stream.getvalue()
+  stream=io.BytesIO()
+  with zipfile.ZipFile(stream,"w",zipfile.ZIP_DEFLATED) as archive:
+   archive.writestr("[Content_Types].xml",'<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>')
+   archive.writestr("xl/workbook.xml",'<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheets><sheet name="Товары" sheetId="1"/></sheets></workbook>')
+  data=stream.getvalue()
   meta=validate_xlsx(data); self.assertEqual(meta["sheets"],1)
   with tempfile.TemporaryDirectory() as td:
    path,info=store_xlsx(data,td,scanner=lambda content: True)
