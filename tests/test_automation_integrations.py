@@ -1,0 +1,66 @@
+import hashlib
+import hmac
+import importlib.util
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"operator"))
+from feature_flags import FeatureFlags, FeatureDisabled
+from file_intake import validate_xlsx, store_xlsx, InvalidWorkbook
+from payment_gateway import verify_hmac_webhook, parse_payment_event, validate_payment_for_order, PaymentRejected
+from marketing import MarketingConsent, can_send_marketing
+
+class IntegrationTests(unittest.TestCase):
+ def test_all_features_off_by_default(self):
+  names=["FILE_INTAKE_ENABLED","PD_FILE_STORAGE_REVIEWED","FILE_ANTIVIRUS_REVIEWED","AI_ENABLED","AI_DATA_TRANSFER_REVIEWED","PAYMENTS_ENABLED","PAYMENT_PROVIDER_REVIEWED","TAX_PARTNER_ENABLED","TAX_PARTNER_AUTHORIZED","MARKETING_ENABLED"]
+  old={n:os.environ.pop(n,None) for n in names}
+  try:
+   flags=FeatureFlags.from_env()
+   for key in ["files","ai","payments","tax","marketing"]:
+    with self.assertRaises(FeatureDisabled): flags.require(key)
+  finally:
+   for n,v in old.items():
+    if v is not None: os.environ[n]=v
+ def test_xlsx_validation_and_private_storage(self):
+  try:
+   from openpyxl import Workbook
+  except ImportError:
+   self.skipTest("openpyxl отсутствует в тестовом окружении")
+  import io
+  wb=Workbook(); wb.active["A1"]="товар"; stream=io.BytesIO(); wb.save(stream); data=stream.getvalue()
+  meta=validate_xlsx(data); self.assertEqual(meta["sheets"],1)
+  with tempfile.TemporaryDirectory() as td:
+   path,info=store_xlsx(data,td)
+   self.assertTrue(path.exists()); self.assertEqual(path.stat().st_mode&0o777,0o600)
+   self.assertEqual(Path(td).stat().st_mode&0o777,0o700)
+ def test_invalid_xlsx_rejected(self):
+  with self.assertRaises(InvalidWorkbook): validate_xlsx(b"not excel")
+  with self.assertRaises(InvalidWorkbook): validate_xlsx(b"")
+ def test_webhook_signature_and_replay_window(self):
+  body=b'{"event_id":"evt1","order_id":7,"amount_kopecks":90000,"currency":"RUB","status":"succeeded"}'
+  ts=str(int(time.time())); secret="test-secret"
+  sig=hmac.new(secret.encode(),ts.encode()+b"."+body,hashlib.sha256).hexdigest()
+  self.assertTrue(verify_hmac_webhook(body,sig,secret,ts))
+  self.assertFalse(verify_hmac_webhook(body,sig,secret,str(int(ts)-1000)))
+  self.assertFalse(verify_hmac_webhook(body,"bad",secret,ts))
+ def test_payment_event_validation(self):
+  body=json.dumps({"event_id":"e1","order_id":7,"amount_kopecks":90000,"currency":"RUB","status":"succeeded"}).encode()
+  event=parse_payment_event(body); validate_payment_for_order(event,7,90000)
+  with self.assertRaises(PaymentRejected): validate_payment_for_order(event,7,100)
+  bad=body.replace(b"succeeded",b"pending")
+  with self.assertRaises(PaymentRejected): parse_payment_event(bad)
+ def test_marketing_requires_explicit_current_consent(self):
+  now="2026-12-10T10:00:00+00:00"
+  self.assertTrue(can_send_marketing(MarketingConsent("telegram","marketing",now),"telegram"))
+  self.assertFalse(can_send_marketing(MarketingConsent("telegram","marketing",None),"telegram"))
+  self.assertFalse(can_send_marketing(MarketingConsent("telegram","marketing",now,"2026-12-10T11:00:00+00:00"),"telegram"))
+  self.assertFalse(can_send_marketing(MarketingConsent("email","marketing",now),"telegram"))
+  self.assertFalse(can_send_marketing(MarketingConsent("telegram","service",now),"telegram"))
+
+if __name__=="__main__": unittest.main()
