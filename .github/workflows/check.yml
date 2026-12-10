@@ -29,6 +29,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Установить библиотеку для тестов XLSX
+        run: python -m pip install --disable-pip-version-check openpyxl
       - name: Проверить структуру и синтаксис PWA
         run: |
           python tests/check_pwa.py
