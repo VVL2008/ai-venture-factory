@@ -1,78 +1,109 @@
 import importlib.util
+import sqlite3
 import tempfile
 import unittest
-from unittest.mock import patch
 from pathlib import Path
-SPEC=importlib.util.spec_from_file_location("telegram_operator",Path(__file__).parents[1]/"operator"/"telegram_bot.py")
-bot=importlib.util.module_from_spec(SPEC); SPEC.loader.exec_module(bot)
+from unittest.mock import patch
+
+spec=importlib.util.spec_from_file_location("telegram_operator",Path(__file__).parents[1]/"operator"/"telegram_bot.py")
+bot=importlib.util.module_from_spec(spec); spec.loader.exec_module(bot)
+
 class BotTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory(); self.db=bot.connect_db(Path(self.tmp.name)/"test.sqlite3")
-  self.sent=[]; self.original=bot.send_message; self.old_privacy=bot.PRIVACY_URL; self.old_owner=bot.OWNER_CHAT_ID; self.old_gate=bot.PD_COMPLIANCE_APPROVED; self.old_policy_version=bot.POLICY_VERSION
-  bot.PENDING_CONSENTS.clear(); bot.PRIVACY_URL="https://example.org/privacy"; bot.PD_COMPLIANCE_APPROVED=True; bot.POLICY_VERSION="test-v1"; bot.OWNER_CHAT_ID="999"
-  bot.send_message=lambda chat_id,text,keyboard=None:self.sent.append((chat_id,text,keyboard))
+  self.old={k:getattr(bot,k) for k in ["PRIVACY_URL","OWNER_CHAT_ID","PD_COMPLIANCE_APPROVED","DB_LOCALIZATION_CONFIRMED","CROSS_BORDER_REVIEWED","RKN_NOTICE_REVIEWED","RETENTION_DAYS","POLICY_VERSION","DB_PATH"]}
+  bot.PRIVACY_URL="https://example.org/privacy"; bot.OWNER_CHAT_ID="999"; bot.PD_COMPLIANCE_APPROVED=True
+  bot.DB_LOCALIZATION_CONFIRMED=True; bot.CROSS_BORDER_REVIEWED=True; bot.RKN_NOTICE_REVIEWED=True
+  bot.RETENTION_DAYS=90; bot.POLICY_VERSION="test-v1"
+  bot.PENDING_CONSENTS.clear(); bot.BACKUP_REQUESTS.clear(); bot.RATE_LIMIT.clear()
  def tearDown(self):
-  bot.send_message=self.original; bot.PRIVACY_URL=self.old_privacy; bot.OWNER_CHAT_ID=self.old_owner; bot.PD_COMPLIANCE_APPROVED=self.old_gate; bot.POLICY_VERSION=self.old_policy_version; bot.PENDING_CONSENTS.clear(); self.db.close(); self.tmp.cleanup()
- def update(self,n,text="/start",kind="private"):
-  bot.handle_update({"update_id":n,"message":{"chat":{"id":101,"type":kind},"text":text}},self.db)
- def apply_request(self,base,volume):
-  for n,t in enumerate(["Оставить заявку","Согласен","Клиент",volume,"Дубли и цены","Разово"],base): self.update(n,t)
- def test_intake_blocked_until_compliance_gate(self):
-  bot.PD_COMPLIANCE_APPROVED=False
-  self.update(1,"Оставить заявку")
+  for k,v in self.old.items(): setattr(bot,k,v)
+  bot.PENDING_CONSENTS.clear(); bot.BACKUP_REQUESTS.clear(); bot.RATE_LIMIT.clear()
+  self.db.close(); self.tmp.cleanup()
+ def update(self,n,text,chat=101,kind="private"):
+  return bot.handle_update({"update_id":n,"message":{"chat":{"id":chat,"type":kind},"text":text}},self.db)
+ def texts(self,chat=None):
+  q="SELECT text FROM outbox WHERE status='pending'"; args=()
+  if chat is not None: q+=" AND chat_id=?"; args=(chat,)
+  return [r["text"] for r in self.db.execute(q,args)]
+ def lead(self,n,volume="301–500"):
+  for i,t in enumerate(["Оставить заявку","Согласен","Клиент","Пропустить",volume,"Дубли и артикулы","Разово"]): self.update(n+i,t)
+ def test_intake_blocked_until_all_flags(self):
+  bot.PD_COMPLIANCE_APPROVED=False; self.update(1,"Оставить заявку")
   self.assertEqual(self.db.execute("SELECT COUNT(*) FROM clients").fetchone()[0],0)
   self.assertEqual(self.db.execute("SELECT COUNT(*) FROM requests").fetchone()[0],0)
-  self.assertIn("пока отключён",self.sent[-1][1])
- def test_no_client_record_before_separate_consent(self):
-  self.update(2,"Оставить заявку")
+  self.assertIn("временно выключен",self.texts()[-1])
+  bot.PD_COMPLIANCE_APPROVED=True; bot.CROSS_BORDER_REVIEWED=False
+  self.assertFalse(bot.intake_is_enabled())
+ def test_consent_is_separate_and_versioned(self):
+  self.update(2,"Оставить заявку"); self.assertEqual(self.db.execute("SELECT COUNT(*) FROM clients").fetchone()[0],0)
+  self.update(3,"Согласен"); r=self.db.execute("SELECT state,consent_version,consent_text FROM clients").fetchone()
+  self.assertEqual(r["state"],"name"); self.assertEqual(r["consent_version"],"test-v1")
+  self.assertIn("Подтверждаете отдельное согласие",r["consent_text"])
+ def test_decline_creates_no_record(self):
+  self.update(4,"Оставить заявку"); self.update(5,"Не согласен")
   self.assertEqual(self.db.execute("SELECT COUNT(*) FROM clients").fetchone()[0],0)
-  self.update(3,"Согласен")
-  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM clients").fetchone()[0],1)
-  self.assertEqual(self.db.execute("SELECT state FROM clients").fetchone()[0],"name")
-  consent=self.db.execute("SELECT consent_version,consent_text FROM clients").fetchone()
-  self.assertEqual(consent[0],"test-v1")
-  self.assertIn("Согласны на обработку",consent[1])
- def test_myid_command(self):
-  self.update(1,"/myid")
-  self.assertIn("101",self.sent[-1][1])
- def test_polling_advances_offset_and_stops_cleanly(self):
-  sample={"update_id":41,"message":{"chat":{"id":101,"type":"private"},"text":"/myid"}}
-  with patch.object(bot,"telegram_call",side_effect=[[sample],KeyboardInterrupt()]) as api, patch.object(bot,"handle_update") as handler:
-   bot.run_polling()
-  handler.assert_called_once_with(sample)
-  self.assertEqual(api.call_args_list[1].args[1]["offset"],42)
- def test_private_only(self):
-  self.update(1,kind="group"); self.assertEqual(self.sent,[])
- def test_duplicate_update(self):
-  self.update(2); self.update(2); self.assertEqual(len(self.sent),1)
- def test_consent_request_flow_and_approved_tariff(self):
-  self.apply_request(3,"около 400")
-  row=self.db.execute("SELECT status,volume FROM requests").fetchone()
-  self.assertEqual(row,("standard_quote","около 400"))
-  self.assertIn("900 ₽",self.sent[-1][1]); self.assertIn("2 рабочих дня",self.sent[-1][1])
-  self.assertIn("не платёжная ссылка",self.sent[-1][1])
- def test_over_limit_goes_to_manual_review(self):
-  self.apply_request(20,"750")
-  row=self.db.execute("SELECT status FROM requests").fetchone()
-  self.assertEqual(row[0],"manual_review")
-  self.assertIn("ручную оценку",self.sent[-1][1])
- def test_unknown_volume_goes_to_manual_review(self):
-  self.apply_request(30,"много")
-  self.assertEqual(self.db.execute("SELECT status FROM requests").fetchone()[0],"manual_review")
- def test_manual_my_tax_invoice_and_payment_status(self):
-  self.apply_request(60,"около 300")
-  self.update(70,"Запросить счёт")
+ def test_standard_lead_and_owner_notification(self):
+  self.lead(10); r=self.db.execute("SELECT status,volume,consent_version FROM requests").fetchone()
+  self.assertEqual(tuple(r),("standard_quote","301–500","test-v1"))
+  self.assertTrue(any("900 ₽" in t and "2 рабочих дней" in t for t in self.texts(101)))
+  self.assertTrue(any("Новая заявка №1" in t for t in self.texts(999)))
+ def test_large_lead_manual_review(self):
+  self.lead(20,"501–1000"); self.assertEqual(self.db.execute("SELECT status FROM requests").fetchone()[0],"manual_review")
+ def test_invalid_button_does_not_advance(self):
+  for i,t in enumerate(["Оставить заявку","Согласен","Клиент","Пропустить","примерно 500"]): self.update(30+i,t)
+  self.assertEqual(self.db.execute("SELECT state FROM clients").fetchone()[0],"volume")
+  self.assertTrue(any("кнопками" in t for t in self.texts(101)))
+ def test_question_requires_consent_and_creates_ticket(self):
+  self.update(40,"Задать вопрос"); self.assertEqual(self.db.execute("SELECT COUNT(*) FROM clients").fetchone()[0],0)
+  self.update(41,"Согласен"); self.update(42,"Как передать тестовый файл?")
+  r=self.db.execute("SELECT kind,status,consent_version FROM requests").fetchone()
+  self.assertEqual(tuple(r),("question","question_new","test-v1"))
+  self.assertTrue(any("Новый вопрос №1" in t for t in self.texts(999)))
+ def test_order_state_machine(self):
+  self.lead(50); self.update(60,"Запросить счёт")
   self.assertEqual(self.db.execute("SELECT status FROM requests").fetchone()[0],"invoice_requested")
-  self.assertTrue(any("Новый запрос счёта" in item[1] for item in self.sent))
-  bot.handle_update({"update_id":71,"message":{"chat":{"id":999,"type":"private"},"text":"/invoice_issued 1"}},self.db)
-  self.assertEqual(self.db.execute("SELECT status FROM requests").fetchone()[0],"invoice_issued")
-  self.assertTrue(any("счёт выставлен через" in item[1] for item in self.sent))
-  bot.handle_update({"update_id":72,"message":{"chat":{"id":999,"type":"private"},"text":"/paid 1"}},self.db)
-  self.assertEqual(self.db.execute("SELECT status FROM requests").fetchone()[0],"paid")
- def test_no_consent_no_request(self):
-  self.update(40,"Оставить заявку"); self.update(41,"Не согласен")
-  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM requests").fetchone()[0],0)
- def test_delete(self):
-  self.update(50,"Оставить заявку"); self.update(51,"Согласен"); self.update(52,"/delete")
+  for i,cmd in enumerate(["/invoice_issued 1","/paid 1","/start_work 1","/delivered 1","/complete 1"],61): self.update(i,cmd,999)
+  self.assertEqual(self.db.execute("SELECT status FROM requests").fetchone()[0],"completed")
+  self.assertGreaterEqual(self.db.execute("SELECT COUNT(*) FROM audit").fetchone()[0],5)
+ def test_non_owner_cannot_change_status(self):
+  self.lead(70); self.update(80,"/paid 1",101)
+  self.assertEqual(self.db.execute("SELECT status FROM requests").fetchone()[0],"standard_quote")
+ def test_duplicate_updates_are_idempotent(self):
+  self.assertTrue(self.update(90,"/start")); self.assertFalse(self.update(90,"/start"))
+  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM outbox").fetchone()[0],1)
+ def test_group_messages_ignored(self):
+  self.update(100,"/start",kind="group")
+  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM outbox").fetchone()[0],0)
+ def test_delete_removes_user_data(self):
+  self.lead(110); self.update(120,"Удалить мои данные")
   self.assertEqual(self.db.execute("SELECT COUNT(*) FROM clients").fetchone()[0],0)
+  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM requests").fetchone()[0],0)
+  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM audit").fetchone()[0],0)
+ def test_outbox_retry_and_payload_scrub(self):
+  bot.queue_message(self.db,101,"тест")
+  with patch.object(bot,"telegram_call",side_effect=[RuntimeError("network"),{"message_id":4}]) as api:
+   bot.flush_outbox(self.db)
+   self.assertEqual(tuple(self.db.execute("SELECT status,attempts FROM outbox").fetchone()),("pending",1))
+   self.db.execute("UPDATE outbox SET next_attempt_at=0"); self.db.commit(); bot.flush_outbox(self.db)
+  r=self.db.execute("SELECT status,chat_id,text FROM outbox").fetchone()
+  self.assertEqual((r["status"],r["chat_id"],r["text"]),("sent",0,"")); self.assertEqual(api.call_count,2)
+ def test_backup_permissions(self):
+  bot.DB_PATH=Path(self.tmp.name)/"backup-source.sqlite3"; p=Path(bot.create_backup())
+  self.assertTrue(p.exists()); self.assertEqual(p.stat().st_mode&0o777,0o600)
+ def test_previous_schema_migrates(self):
+  p=Path(self.tmp.name)/"old.sqlite3"; d=sqlite3.connect(p)
+  d.executescript("CREATE TABLE clients(chat_id INTEGER PRIMARY KEY,state TEXT,consent_at INTEGER,name TEXT,volume TEXT,problem TEXT,frequency TEXT,created_at INTEGER,updated_at INTEGER); CREATE TABLE requests(id INTEGER PRIMARY KEY,chat_id INTEGER,name TEXT,volume TEXT,problem TEXT,frequency TEXT,status TEXT,created_at INTEGER);")
+  d.close(); migrated=bot.connect_db(p)
+  cc={r["name"] for r in migrated.execute("PRAGMA table_info(clients)")}; rc={r["name"] for r in migrated.execute("PRAGMA table_info(requests)")}
+  self.assertIn("consent_version",cc); self.assertIn("kind",rc); self.assertIn("updated_at",rc); migrated.close()
+ def test_cannot_skip_payment_stage(self):
+  self.lead(130); ok,msg=bot.change_status(self.db,1,"in_progress","owner")
+  self.assertFalse(ok); self.assertIn("запрещён",msg)
+ def test_polling_advances_offset(self):
+  sample={"update_id":141,"message":{"chat":{"id":101,"type":"private"},"text":"/myid"}}
+  with patch.object(bot,"connect_db",return_value=self.db),patch.object(bot,"telegram_call",side_effect=[[sample],KeyboardInterrupt()]) as api,patch.object(bot,"handle_update") as handler,patch.object(bot,"flush_outbox"):
+   bot.run_polling()
+  handler.assert_called_once_with(sample,self.db); self.assertEqual(api.call_args_list[1].args[1]["offset"],142)
+
 if __name__=="__main__": unittest.main()
