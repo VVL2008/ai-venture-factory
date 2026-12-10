@@ -497,8 +497,9 @@ def handle_update(update: dict, db: sqlite3.Connection | None = None) -> bool:
             RATE_LIMIT.pop(chat_id, None)
             queue_message(db, chat_id,
                 "Данные заявок и анкеты удалены из локальной базы бота. "
-                "Это не удаляет сообщения и технические данные, которые хранит Telegram, "
-                "а также документы, которые владелец обязан хранить по закону.", MENU)
+                "Это не удаляет данные, которые хранит сам Telegram. Сообщения, уже доставленные владельцу, "
+                "могут остаться в его истории Telegram и должны быть удалены владельцем вручную. "
+                "Также могут сохраняться документы, которые владелец обязан хранить по закону.", MENU)
         elif text in ("/stop",):
             PENDING_CONSENTS.pop(chat_id, None)
             if row:
@@ -546,7 +547,7 @@ def handle_update(update: dict, db: sqlite3.Connection | None = None) -> bool:
                 request_id = cursor.lastrowid
                 add_audit(db, request_id, "question_created", None, "question_new", "customer")
                 if OWNER_CHAT_ID.isdigit():
-                    queue_message(db, int(OWNER_CHAT_ID), f"Новый вопрос №{request_id}. Telegram ID: {chat_id}. Ответь командой /reply {request_id} текст.")
+                    queue_message(db, int(OWNER_CHAT_ID), f"Новый вопрос №{request_id}. Открой /order {request_id}; ответь /reply {request_id} текст.")
                 queue_message(db, chat_id, f"Вопрос №{request_id} принят. Владелец ответит вручную, когда сможет.", MENU)
         elif state == "name" and row:
             if len(text) < 2:
@@ -587,10 +588,7 @@ def handle_update(update: dict, db: sqlite3.Connection | None = None) -> bool:
                 add_audit(db, request_id, "request_created", None, status, "customer")
                 if OWNER_CHAT_ID.isdigit():
                     queue_message(db, int(OWNER_CHAT_ID),
-                        f"Новая заявка №{request_id}\nTelegram ID: {chat_id}\nИмя: {data['name']}\n"
-                        f"Компания: {data['company'] or 'не указана'}\nОбъём: {data['volume']}\n"
-                        f"Задача: {data['problem']}\nЧастота: {text}\n"
-                        f"Открой /order {request_id}. Для ответа: /reply {request_id} текст.")
+                        f"Новая заявка №{request_id}. Открой /order {request_id}; для ответа /reply {request_id} текст.")
                 if standard:
                     reply = (f"Заявка №{request_id} принята предварительно. Пакет до 500 товаров — {CATALOG_PRICE} ₽, "
                              f"срок — до {CATALOG_DEADLINE_WORKDAYS} рабочих дней после согласования исходного файла и старта. "
