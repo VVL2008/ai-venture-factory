@@ -24,6 +24,7 @@ ALLOWED = {
     "проверка_оператора": [sys.executable, "tests/test_telegram_operator.py"],
     "проверка_интеграций": [sys.executable, "tests/test_automation_integrations.py"],
     "проверка_ai_оператора": [sys.executable, "tests/test_ai_operator.py"],
+    "проверка_ai_конвейера": [sys.executable, "tests/test_catalog_ai_pipeline.py"],
     "проверка_сервиса": [sys.executable, "-c",
         "from pathlib import Path; p=Path('catalog-profi/index.html'); "
         "s=p.read_text(encoding='utf-8'); "
