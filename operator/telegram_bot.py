@@ -20,12 +20,12 @@ CATALOG_DEADLINE_WORKDAYS=2
 PRIVACY_URL=os.environ.get("PRIVACY_URL","").strip()
 PD_COMPLIANCE_APPROVED=os.environ.get("PD_COMPLIANCE_APPROVED","0").strip()=="1"
 POLICY_VERSION=os.environ.get("PD_POLICY_VERSION","").strip()
-CONSENT_TEXT=CONSENT+"\nСогласие запрашивается отдельным сообщением. Если не согласны, выберите «Не согласен»."
 PENDING_CONSENTS=set()
 MENU=[["Узнать об услуге","Оставить заявку"],["Запросить счёт","Задать вопрос"],["Удалить мои данные"]]
 CONSENT=("Для ответа на заявку бот сохранит ваш Telegram ID и ответы о задаче. "
 "Не отправляйте пароли, данные третьих лиц и конфиденциальные каталоги. Политика: "+PRIVACY_URL+
 "\nСогласны на обработку этих данных для ответа на ваш запрос?")
+CONSENT_TEXT=CONSENT+"\nСогласие запрашивается отдельным сообщением. Если не согласны, выберите «Не согласен»."
 
 def connect_db(path=DB_PATH):
     path.parent.mkdir(parents=True,exist_ok=True)
