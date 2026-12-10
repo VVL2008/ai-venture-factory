@@ -1,6 +1,7 @@
 import importlib.util
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 SPEC=importlib.util.spec_from_file_location("telegram_operator",Path(__file__).parents[1]/"operator"/"telegram_bot.py")
 bot=importlib.util.module_from_spec(SPEC); SPEC.loader.exec_module(bot)
@@ -16,6 +17,15 @@ class BotTests(unittest.TestCase):
   bot.handle_update({"update_id":n,"message":{"chat":{"id":101,"type":kind},"text":text}},self.db)
  def apply_request(self,base,volume):
   for n,t in enumerate(["Оставить заявку","Согласен","Клиент",volume,"Дубли и цены","Разово"],base): self.update(n,t)
+ def test_myid_command(self):
+  self.update(1,"/myid")
+  self.assertIn("101",self.sent[-1][1])
+ def test_polling_advances_offset_and_stops_cleanly(self):
+  sample={"update_id":41,"message":{"chat":{"id":101,"type":"private"},"text":"/myid"}}
+  with patch.object(bot,"telegram_call",side_effect=[[sample],KeyboardInterrupt()]) as api, patch.object(bot,"handle_update") as handler:
+   bot.run_polling()
+  handler.assert_called_once_with(sample)
+  self.assertEqual(api.call_args_list[1].args[1]["offset"],42)
  def test_private_only(self):
   self.update(1,kind="group"); self.assertEqual(self.sent,[])
  def test_duplicate_update(self):
