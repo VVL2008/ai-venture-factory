@@ -28,6 +28,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Установить библиотеку для проверки XLSX
+        run: python -m pip install --disable-pip-version-check openpyxl
       - name: Выполнить очередь разрешённых задач
         run: python automation/worker.py
       - name: Сохранить отчёт выполнения

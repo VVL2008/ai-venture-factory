@@ -32,6 +32,42 @@ class AIOperatorTests(unittest.TestCase):
         complete.assert_not_called()
 
     @patch("ai_operator.complete")
+    def test_email_is_blocked_before_api(self, complete):
+        with self.assertRaises(AIInputRejected):
+            draft_customer_answer("Напишите мне test@example.com")
+        complete.assert_not_called()
+
+    @patch("ai_operator.complete")
+    def test_sensitive_payment_and_identity_terms_are_blocked(self, complete):
+        for question in (
+            "У меня номер карты",
+            "Пришлю паспорт для оформления",
+            "Вот мой СНИЛС",
+            "Отправлю код из СМС",
+        ):
+            with self.subTest(question=question):
+                with self.assertRaises(AIInputRejected):
+                    draft_customer_answer(question)
+        complete.assert_not_called()
+
+    @patch("ai_operator.complete")
+    def test_long_numeric_identifier_is_blocked(self, complete):
+        with self.assertRaises(AIInputRejected):
+            draft_customer_answer("Мой номер договора 123456789012")
+        complete.assert_not_called()
+
+    @patch("ai_operator.complete")
+    def test_safe_general_question_can_reach_mocked_model(self, complete):
+        complete.return_value = json.dumps({
+            "answer": "Проверяем дубли, цены и похожие товары.",
+            "needs_human": False,
+            "reason": ""
+        }, ensure_ascii=False)
+        result = draft_customer_answer("Что входит в стандартную проверку?")
+        self.assertTrue(result.needs_human)
+        complete.assert_called_once()
+
+    @patch("ai_operator.complete")
     def test_catalog_report_uses_only_aggregate_metrics(self, complete):
         complete.return_value = json.dumps({
             "report": "Проверено 120 товаров.",

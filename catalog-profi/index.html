@@ -22,7 +22,7 @@
     .actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}
     .button{display:inline-flex;align-items:center;justify-content:center;padding:13px 20px;border-radius:12px;text-decoration:none;font-weight:750;background:var(--accent);color:#081326}
     .button.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
-    .note{font-size:13px;color:var(--muted);margin-top:14px}
+    .note{font-size:13px;color:var(--muted);margin-top:14px}.package{display:inline-block;margin-top:24px;padding:20px 24px;border:1px solid #49648b;border-radius:16px;background:rgba(19,30,48,.9)}.package strong{display:block;font-size:30px;line-height:1.2;color:var(--mint)}.package span{display:block;color:var(--muted);font-size:14px}
     .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0 58px}
     .card{background:rgba(19,30,48,.88);border:1px solid var(--line);border-radius:18px;padding:22px}
     .symbol{font-size:24px;margin-bottom:12px}.card h3{margin:0 0 8px;font-size:18px}.card p{color:var(--muted);font-size:14px;margin:0}
@@ -47,12 +47,13 @@
     <section class="hero">
       <div class="eyebrow">Проверка товарных каталогов Excel</div>
       <h1>Порядок в каталоге.<br>Меньше ручной проверки.</h1>
-      <p class="lead">Проверяем Excel-файлы интернет-магазинов и оптовых поставщиков: ищем дубли, пропущенные и некорректные цены, а также похожие товары, которые стоит проверить.</p>
+      <p class="lead">Проверяем Excel-каталоги интернет-магазинов и оптовых поставщиков: ищем повторяющиеся товары и артикулы, пропущенные и некорректные цены, а также похожие позиции для ручной проверки.</p>
+      <div class="package" aria-label="Стандартный пакет"><strong>900 ₽</strong><span>до 500 товарных строк · результат за 2 рабочих дня</span><span>Один стандартный пакет без индивидуальной настройки.</span></div>
       <div class="actions">
         <a class="button" href="https://t.me/Vovan_vladimir77" target="_blank" rel="noopener noreferrer">Обсудить проверку каталога</a>
         <a class="button secondary" href="#how">Как это работает</a>
       </div>
-      <p class="note">Сейчас работаем в формате пилотной услуги. Состав и стоимость согласуем до обработки файла.</p>
+      <p class="note">Срок отсчитывается после согласования файла и получения исходного XLSX. Оплата и начало работы — после отдельного согласования с владельцем.</p>
     </section>
 
     <section aria-labelledby="features">
@@ -74,7 +75,7 @@
     </section>
 
     <section aria-labelledby="result">
-      <h2 id="result">Что получите на выходе</h2>
+      <h2 id="result">Что входит в стандартный пакет за 900 ₽</h2>
       <div class="grid">
         <article class="card"><div class="symbol" aria-hidden="true">▤</div><h3>Обработанный каталог</h3><p>Нормализованная таблица с исходными товарными данными и структурированными полями.</p></article>
         <article class="card"><div class="symbol" aria-hidden="true">⚑</div><h3>Списки замечаний</h3><p>Отдельные листы с дублями, проблемами в ценах и похожими товарами.</p></article>
@@ -82,13 +83,13 @@
       </div>
     </section>
 
-    <section class="limits" aria-label="Важные ограничения">
-      <strong>Важно о точности.</strong> Это тестируемый прототип, а не сертифицированная система контроля качества. Похожие товары не объединяются автоматически: решение остаётся за человеком. Результат нужно проверить на вашем формате данных. Интеграции с 1С, сайтом или CRM пока не заявляются.
+    <section class="limits" aria-label="Границы стандартного пакета">
+      <strong>Что входит:</strong> один файл XLSX до 500 товарных строк, проверка дублей и цен, список похожих позиций, итоговая сводка и один файл результата. <strong>Не входит:</strong> ручное исправление товарных данных, автоматическое объединение, загрузка в 1С/CRM/интернет-магазин, настройка нестандартных правил, срочная обработка и каталоги свыше 500 строк. Такие задачи оцениваются отдельно до начала работ. <strong>Контроль качества:</strong> это тестируемый инструмент, не сертифицированная система; результат проверяется человеком, а спорные совпадения не объединяются автоматически.
     </section>
 
     <section class="contact" aria-labelledby="contact-title">
       <h2 id="contact-title">Получить оценку проверки каталога</h2>
-      <p>Укажите только общие сведения — без названий компаний, контактов, артикулов и содержимого каталога. Нажатие на кнопку откроет Telegram с подготовленным сообщением. Ничего не отправится, пока вы сами не нажмёте «Отправить» в Telegram.</p>
+      <p>Стандартный пакет: 900 ₽ за каталог до 500 товарных строк, срок — 2 рабочих дня после согласования и получения файла. Если объём больше или нужен нестандартный результат, сначала согласуем отдельную оценку. Укажите общие сведения — без названий компаний, контактов, артикулов и содержимого каталога. Сообщение откроется в Telegram, но отправить его сможете только вы.</p>
       <form class="request-form" id="request-form">
         <label>Примерный размер каталога
           <select name="volume" required>
@@ -127,7 +128,7 @@
         <button class="button" type="submit">Подготовить запрос в Telegram</button>
         <p class="form-status" id="form-status" role="status" aria-live="polite"></p>
       </form>
-      <p class="note">Не отправляйте конфиденциальные файлы и не указывайте персональные данные. Не прикладывайте файлы. Способ безопасной передачи файла и стоимость согласуем отдельно.</p>
+      <p class="note">Не отправляйте конфиденциальные файлы и персональные данные через эту форму. Не прикладывайте файлы. Способ передачи исходного XLSX согласуем отдельно до начала работы.</p>
     </section>
     <script>
       document.getElementById("request-form").addEventListener("submit", function (event) {
