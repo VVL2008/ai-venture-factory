@@ -18,6 +18,9 @@ CATALOG_PRICE_500=900
 CATALOG_MAX_ITEMS=500
 CATALOG_DEADLINE_WORKDAYS=2
 PRIVACY_URL=os.environ.get("PRIVACY_URL","").strip()
+PD_COMPLIANCE_APPROVED=os.environ.get("PD_COMPLIANCE_APPROVED","0").strip()=="1"
+POLICY_VERSION="draft-2026-12-10"
+PENDING_CONSENTS=set()
 MENU=[["Узнать об услуге","Оставить заявку"],["Запросить счёт","Задать вопрос"],["Удалить мои данные"]]
 CONSENT=("Для ответа на заявку бот сохранит ваш Telegram ID и ответы о задаче. "
 "Не отправляйте пароли, данные третьих лиц и конфиденциальные каталоги. Политика: "+PRIVACY_URL+
@@ -41,7 +44,7 @@ def telegram_call(method,payload):
     req=Request("https://api.telegram.org/bot"+BOT_TOKEN+"/"+method,
       data=json.dumps(payload,ensure_ascii=False).encode(),
       headers={"Content-Type":"application/json"},method="POST")
-    with urlopen(req,timeout=15) as response: result=json.loads(response.read().decode())
+    with urlopen(req,timeout=45) as response: result=json.loads(response.read().decode())
     if not result.get("ok"): raise RuntimeError("Ошибка Telegram API")
     return result.get("result")
 
@@ -74,10 +77,7 @@ def handle_update(update,db=None):
         send_message(chat_id,"Пока принимаю только текст. Файлы не отправляйте.",MENU); return
     now=int(time.time())
     row=db.execute("SELECT state,consent_at,name,volume,problem,frequency FROM clients WHERE chat_id=?",(chat_id,)).fetchone()
-    if not row:
-        db.execute("INSERT INTO clients(chat_id,state,created_at,updated_at) VALUES(?,?,?,?)",(chat_id,"idle",now,now))
-        db.commit(); row=("idle",None,None,None,None,None)
-    state,consent_at,name,volume,problem,frequency=row
+    state,consent_at,name,volume,problem,frequency=row if row else ("idle",None,None,None,None,None)
     if text=="/myid":
         send_message(chat_id,f"Ваш числовой Telegram ID: {chat_id}. Это не секрет. Для настройки уведомлений владельца добавьте его в OWNER_CHAT_ID на устройстве или хостинге.",MENU); return
     if text=="/start":
@@ -116,25 +116,28 @@ def handle_update(update,db=None):
     if text in ("Удалить мои данные","/delete"):
         db.execute("DELETE FROM requests WHERE chat_id=?",(chat_id,))
         db.execute("DELETE FROM clients WHERE chat_id=?",(chat_id,)); db.commit()
-        send_message(chat_id,"Данные заявок и состояние диалога удалены из этой базы.",MENU); return
+        PENDING_CONSENTS.discard(chat_id)
+        send_message(chat_id,"Данные заявок и состояние диалога удалены из локальной базы бота. Технические журналы Telegram и данные, которые обрабатывает сам Telegram, этой командой не удаляются.",MENU); return
     if text=="/stop":
         db.execute("UPDATE clients SET state='idle',updated_at=? WHERE chat_id=?",(now,chat_id)); db.commit()
         send_message(chat_id,"Диалог остановлен. Для нового обращения отправьте /start.",MENU); return
     if text=="Узнать об услуге":
         send_message(chat_id,"Проверяем XLSX-каталоги: дубли артикулов, пропуски и ошибки цен, похожие товары. Похожие позиции не объединяются автоматически. Стандартный пакет: до 500 товаров — 900 ₽, срок 2 рабочих дня после согласования файла и условий. Оплата пока оформляется только владельцем вручную после проверки платёжного провайдера.",MENU); return
     if text=="Оставить заявку":
-        if not PRIVACY_URL.startswith("https://"):
-            send_message(chat_id,"Приём заявок временно не включён: владелец ещё не настроил опубликованное уведомление об обработке персональных данных.",MENU); return
-        db.execute("UPDATE clients SET state='consent',updated_at=? WHERE chat_id=?",(now,chat_id)); db.commit()
-        send_message(chat_id,CONSENT,[["Согласен","Не согласен"],["/stop"]]); return
-    if state=="consent":
-        if text=="Не согласен":
-            db.execute("UPDATE clients SET state='idle',updated_at=? WHERE chat_id=?",(now,chat_id)); db.commit()
-            send_message(chat_id,"Без согласия заявку не сохраняю.",MENU); return
-        if text!="Согласен":
-            send_message(chat_id,"Ответьте «Согласен» или «Не согласен».",[["Согласен","Не согласен"]]); return
-        db.execute("UPDATE clients SET state='name',consent_at=?,updated_at=? WHERE chat_id=?",(now,now,chat_id)); db.commit()
-        send_message(chat_id,"Как к вам обращаться? Можно указать имя или название компании."); return
+        if not PRIVACY_URL.startswith("https://") or not PD_COMPLIANCE_APPROVED:
+            send_message(chat_id,"Приём заявок пока отключён. Владелец завершает проверку политики, места хранения данных и обязательных уведомлений. Не отправляйте сюда персональные данные или файлы.",MENU); return
+        PENDING_CONSENTS.add(chat_id)
+        send_message(chat_id,CONSENT+"\nСогласие запрашивается отдельным сообщением. Если не согласны, выберите «Не согласен».",[["Согласен","Не согласен"],["/stop"]]); return
+    if text=="Не согласен" and chat_id in PENDING_CONSENTS:
+        PENDING_CONSENTS.discard(chat_id)
+        send_message(chat_id,"Без согласия заявку не сохраняю. Никакие сведения о заявке не записаны.",MENU); return
+    if text=="Согласен" and chat_id in PENDING_CONSENTS:
+        PENDING_CONSENTS.discard(chat_id)
+        db.execute("""INSERT INTO clients(chat_id,state,consent_at,created_at,updated_at)
+          VALUES(?,'name',?,?,?) ON CONFLICT(chat_id) DO UPDATE SET
+          state='name',consent_at=excluded.consent_at,updated_at=excluded.updated_at""",(chat_id,now,now,now))
+        db.commit()
+        send_message(chat_id,"Согласие получено. Как к вам обращаться? Можно указать имя или название компании."); return
     if state=="name":
         db.execute("UPDATE clients SET name=?,state='volume',updated_at=? WHERE chat_id=?",(text,now,chat_id)); db.commit()
         send_message(chat_id,"Сколько примерно товаров в каталоге? Укажите число."); return
@@ -152,11 +155,18 @@ def handle_update(update,db=None):
         db.execute("""INSERT INTO requests(chat_id,name,volume,problem,frequency,status,created_at)
           SELECT chat_id,name,volume,problem,frequency,?,? FROM clients WHERE chat_id=?""",(status,now,chat_id))
         db.commit()
+        request_id=db.execute("SELECT last_insert_rowid()").fetchone()[0]
         if standard:
-            answer=(f"Заявка записана. По указанному объёму подходит стандартный пакет: до {CATALOG_MAX_ITEMS} товаров — {CATALOG_PRICE_500} ₽, срок {CATALOG_DEADLINE_WORKDAYS} рабочих дня. "
+            answer=(f"Заявка №{request_id} записана. По указанному объёму подходит стандартный пакет: до {CATALOG_MAX_ITEMS} товаров — {CATALOG_PRICE_500} ₽, срок {CATALOG_DEADLINE_WORKDAYS} рабочих дня. "
             "Это предварительное предложение, не подтверждение заказа и не платёжная ссылка. Владелец проверит задачу и согласует безопасную передачу файла. Оплата ботом отключена.")
         else:
-            answer="Заявка записана и передана на ручную оценку: стандартный тариф действует только для каталога до 500 товаров с понятным объёмом. Цена и срок будут согласованы владельцем. Бот не принимает оплату."
+            answer=f"Заявка №{request_id} записана для ручной оценки. Цена и срок будут согласованы владельцем. Бот не принимает оплату."
+        if OWNER_CHAT_ID:
+            notice=(f"Новая заявка КаталогПрофи №{request_id}. Telegram ID: {chat_id}. Имя/компания: {name}. "
+                    f"Объём: {volume}. Задача: {problem}. Частота: {text}. "
+                    "Ответьте клиенту вручную через /reply ID текст. Не просите отправлять конфиденциальные файлы в Telegram.")
+            try: send_message(int(OWNER_CHAT_ID),notice)
+            except Exception: print("[оператор] не удалось уведомить владельца о новой заявке")
         send_message(chat_id,answer,MENU); return
     if text=="Запросить счёт":
         request=db.execute("SELECT id,volume,problem,status FROM requests WHERE chat_id=? ORDER BY id DESC LIMIT 1",(chat_id,)).fetchone()
