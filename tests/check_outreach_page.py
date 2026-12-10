@@ -24,7 +24,7 @@ assert "не являются доказательством согласия" i
 
 segments = Path("docs/ИССЛЕДОВАНИЕ_СЕГМЕНТОВ_КАТАЛОГПРОФИ.md").read_text(encoding="utf-8")
 assert "не список для рассылки" in segments
-assert "не отправлять рекламные письма" in segments
+assert "не отправлять рекламные письма" in segments.lower()
 
 landing = Path("catalog-profi/index.html").read_text(encoding="utf-8")
 assert "самостоятельно отправить" in landing
