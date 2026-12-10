@@ -51,6 +51,7 @@ VOLUME_OPTIONS = [["До 300", "301–500"], ["501–1000", "Более 1000"], 
 PROBLEM_OPTIONS = [["Дубли и артикулы", "Ошибки цен"], ["Похожие товары", "Полная проверка"]]
 FREQUENCY_OPTIONS = [["Разово", "Еженедельно"], ["Ежемесячно", "По необходимости"]]
 PENDING_CONSENTS: dict[int, str] = {}
+BACKUP_REQUESTS: set[int] = set()
 RATE_LIMIT: dict[int, list[float]] = {}
 STOP_EVENT = threading.Event()
 
@@ -126,6 +127,8 @@ def connect_db(path: Path | str = DB_PATH) -> sqlite3.Connection:
       problem TEXT,
       frequency TEXT,
       status TEXT NOT NULL DEFAULT 'new',
+      consent_version TEXT,
+      consent_at INTEGER,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
@@ -137,6 +140,7 @@ def connect_db(path: Path | str = DB_PATH) -> sqlite3.Connection:
       status TEXT NOT NULL DEFAULT 'pending',
       attempts INTEGER NOT NULL DEFAULT 0,
       next_attempt_at INTEGER NOT NULL,
+      locked_at INTEGER,
       created_at INTEGER NOT NULL,
       sent_at INTEGER
     );
@@ -161,7 +165,7 @@ def connect_db(path: Path | str = DB_PATH) -> sqlite3.Connection:
         },
         "requests": {
             "kind": "TEXT NOT NULL DEFAULT 'catalog'",
-            "company": "TEXT", "updated_at": "INTEGER NOT NULL DEFAULT 0",
+            "company": "TEXT", "consent_version": "TEXT", "consent_at": "INTEGER", "updated_at": "INTEGER NOT NULL DEFAULT 0",
         },
     }
     for table, columns in migrations.items():
@@ -214,11 +218,23 @@ def queue_message(db: sqlite3.Connection, chat_id: int, text: str, keyboard=None
 def flush_outbox(db: sqlite3.Connection, limit: int = 20) -> int:
     sent = 0
     now = int(time.time())
+    db.execute(
+        "UPDATE outbox SET status='pending',locked_at=NULL WHERE status='sending' AND locked_at<?",
+        (now - 120,),
+    )
+    db.commit()
     rows = db.execute(
         "SELECT * FROM outbox WHERE status='pending' AND next_attempt_at<=? ORDER BY id LIMIT ?",
         (now, limit),
     ).fetchall()
     for row in rows:
+        claimed = db.execute(
+            "UPDATE outbox SET status='sending',locked_at=? WHERE id=? AND status='pending'",
+            (int(time.time()), row["id"]),
+        )
+        db.commit()
+        if claimed.rowcount != 1:
+            continue
         payload = {"chat_id": row["chat_id"], "text": row["text"]}
         if row["keyboard_json"]:
             payload["reply_markup"] = {
@@ -229,7 +245,7 @@ def flush_outbox(db: sqlite3.Connection, limit: int = 20) -> int:
             telegram_call("sendMessage", payload)
             # После отправки очищаем содержимое, оставляя только технический факт доставки.
             db.execute(
-                "UPDATE outbox SET status='sent',chat_id=0,text='',keyboard_json=NULL,sent_at=? WHERE id=?",
+                "UPDATE outbox SET status='sent',chat_id=0,text='',keyboard_json=NULL,sent_at=?,locked_at=NULL WHERE id=?",
                 (int(time.time()), row["id"]),
             )
             db.commit()
@@ -238,13 +254,13 @@ def flush_outbox(db: sqlite3.Connection, limit: int = 20) -> int:
             attempts = row["attempts"] + 1
             if attempts >= MAX_OUTBOX_ATTEMPTS:
                 db.execute(
-                    "UPDATE outbox SET status='failed',chat_id=0,text='',keyboard_json=NULL,attempts=? WHERE id=?",
+                    "UPDATE outbox SET status='failed',chat_id=0,text='',keyboard_json=NULL,attempts=?,locked_at=NULL WHERE id=?",
                     (attempts, row["id"]),
                 )
             else:
                 delay = min(3600, 5 * (2 ** min(attempts, 9)))
                 db.execute(
-                    "UPDATE outbox SET attempts=?,next_attempt_at=? WHERE id=?",
+                    "UPDATE outbox SET status='pending',attempts=?,next_attempt_at=?,locked_at=NULL WHERE id=?",
                     (attempts, int(time.time()) + delay, row["id"]),
                 )
             db.commit()
@@ -348,8 +364,8 @@ def owner_command(text: str, chat_id: int, db: sqlite3.Connection) -> bool:
             queue_message(db, chat_id, "\n".join(lines))
         return True
     if command == "/backup":
-        backup = create_backup()
-        queue_message(db, chat_id, f"Резервная копия создана локально: {backup}. Не отправляйте её в публичные чаты.")
+        BACKUP_REQUESTS.add(chat_id)
+        queue_message(db, chat_id, "Запрос резервной копии принят. Файл будет создан локально после фиксации команды.")
         return True
     if command == "/order":
         if not argument.isdigit():
@@ -474,6 +490,7 @@ def handle_update(update: dict, db: sqlite3.Connection | None = None) -> bool:
                 queue_message(db, chat_id, "\n".join(lines), MENU)
         elif text in ("/delete", "Удалить мои данные"):
             db.execute("DELETE FROM outbox WHERE chat_id=?", (chat_id,))
+            db.execute("DELETE FROM audit WHERE request_id IN (SELECT id FROM requests WHERE chat_id=?)", (chat_id,))
             db.execute("DELETE FROM requests WHERE chat_id=?", (chat_id,))
             db.execute("DELETE FROM clients WHERE chat_id=?", (chat_id,))
             PENDING_CONSENTS.pop(chat_id, None)
@@ -522,8 +539,9 @@ def handle_update(update: dict, db: sqlite3.Connection | None = None) -> bool:
             else:
                 db.execute("UPDATE clients SET state='idle',updated_at=? WHERE chat_id=?", (now, chat_id))
                 cursor = db.execute(
-                    "INSERT INTO requests(chat_id,kind,problem,status,created_at,updated_at) VALUES(?, 'question', ?, 'question_new', ?, ?)",
-                    (chat_id, question, now, now),
+                    "INSERT INTO requests(chat_id,kind,problem,status,consent_version,consent_at,created_at,updated_at) "
+                    "SELECT ?, 'question', ?, 'question_new', consent_version, consent_at, ?, ? FROM clients WHERE chat_id=?",
+                    (chat_id, question, now, now, chat_id),
                 )
                 request_id = cursor.lastrowid
                 add_audit(db, request_id, "question_created", None, "question_new", "customer")
@@ -561,9 +579,10 @@ def handle_update(update: dict, db: sqlite3.Connection | None = None) -> bool:
                 standard = data["volume"] in ("До 300", "301–500")
                 status = "standard_quote" if standard else "manual_review"
                 cursor = db.execute("""
-                    INSERT INTO requests(chat_id,kind,name,company,volume,problem,frequency,status,created_at,updated_at)
-                    VALUES(?,'catalog',?,?,?,?,?,?,?,?)
-                """, (chat_id, data["name"], data["company"], data["volume"], data["problem"], text, status, now, now))
+                    INSERT INTO requests(chat_id,kind,name,company,volume,problem,frequency,status,consent_version,consent_at,created_at,updated_at)
+                    SELECT ?, 'catalog', ?, ?, ?, ?, ?, ?, consent_version, consent_at, ?, ?
+                    FROM clients WHERE chat_id=?
+                """, (chat_id, data["name"], data["company"], data["volume"], data["problem"], text, status, now, now, chat_id))
                 request_id = cursor.lastrowid
                 add_audit(db, request_id, "request_created", None, status, "customer")
                 if OWNER_CHAT_ID.isdigit():
@@ -598,6 +617,12 @@ def handle_update(update: dict, db: sqlite3.Connection | None = None) -> bool:
             queue_message(db, chat_id, "Не понял команду. Выберите действие в меню или отправьте /start.", MENU)
 
         db.commit()
+        if chat_id in BACKUP_REQUESTS:
+            BACKUP_REQUESTS.discard(chat_id)
+            backup_path = create_backup()
+            db.execute("BEGIN IMMEDIATE")
+            queue_message(db, chat_id, f"Резервная копия создана локально: {backup_path}. Храните её в защищённом месте.")
+            db.commit()
         return True
     except Exception:
         db.rollback()
@@ -634,11 +659,12 @@ def purge_expired(db: sqlite3.Connection):
         return
     cutoff = int(time.time()) - RETENTION_DAYS * 86400
     old_ids = [row["id"] for row in db.execute(
-        "SELECT id FROM requests WHERE updated_at<? AND status IN ('completed','cancelled','answered','question_new','standard_quote','manual_review')",
+        "SELECT id FROM requests WHERE updated_at<? AND status IN ('completed','cancelled','answered','question_new','standard_quote','manual_review','delivered','invoice_requested','invoice_issued')",
         (cutoff,),
     )]
     if old_ids:
         placeholders = ",".join("?" for _ in old_ids)
+        db.execute(f"DELETE FROM audit WHERE request_id IN ({placeholders})", old_ids)
         db.execute(f"DELETE FROM requests WHERE id IN ({placeholders})", old_ids)
     db.execute("DELETE FROM clients WHERE updated_at<? AND chat_id NOT IN (SELECT chat_id FROM requests)", (cutoff,))
     db.execute("DELETE FROM updates WHERE created_at<?", (int(time.time()) - 30 * 86400,))
@@ -722,9 +748,25 @@ def make_handler():
     return Handler
 
 
+def outbox_worker():
+    while not STOP_EVENT.is_set():
+        try:
+            db = connect_db()
+            try:
+                purge_expired(db)
+                flush_outbox(db)
+            finally:
+                db.close()
+        except Exception as exc:
+            print(f"[оператор] фоновая очередь: {type(exc).__name__}")
+        STOP_EVENT.wait(5)
+
+
 def run_webhook():
     if not WEBHOOK_SECRET:
         raise SystemExit("Для webhook задайте TELEGRAM_WEBHOOK_SECRET")
+    worker = threading.Thread(target=outbox_worker, name="outbox-worker", daemon=True)
+    worker.start()
     server = ThreadingHTTPServer(("0.0.0.0", PORT), make_handler())
     server.daemon_threads = True
     print(f"[оператор] webhook слушает порт {PORT}; health: /health")
@@ -737,6 +779,10 @@ def run_webhook():
 
 
 def main():
+    try:
+        os.umask(0o077)
+    except OSError:
+        pass
     if "--backup" in sys.argv:
         print(create_backup())
         return
