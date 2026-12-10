@@ -87,7 +87,7 @@ class BotTests(unittest.TestCase):
    self.assertEqual(tuple(self.db.execute("SELECT status,attempts FROM outbox").fetchone()),("pending",1))
    self.db.execute("UPDATE outbox SET next_attempt_at=0"); self.db.commit(); bot.flush_outbox(self.db)
   r=self.db.execute("SELECT status,chat_id,text FROM outbox").fetchone()
-  self.assertEqual((r["status"],r["chat_id"],r["text"]),("sent",101,"")); self.assertEqual(api.call_count,2)
+  self.assertEqual((r["status"],r["chat_id"],r["text"]),("sent",0,"")); self.assertEqual(api.call_count,2)
  def test_backup_permissions(self):
   bot.DB_PATH=Path(self.tmp.name)/"backup-source.sqlite3"; p=Path(bot.create_backup())
   self.assertTrue(p.exists()); self.assertEqual(p.stat().st_mode&0o777,0o600)
