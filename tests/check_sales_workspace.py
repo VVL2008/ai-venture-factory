@@ -28,7 +28,7 @@ if PAGE.is_file():
  check(not dup,'Повторяющиеся id: '+', '.join(dup))
  required=['overview','leads','proposal','finance','reports','leadForm','makeDraft','incomeForm','expenseForm','financeExport','exportJson','exportCsv','importFile','kPaid','fIncome','fExpense','fNet']
  check(not (set(required)-set(p.ids)),'Нет элементов: '+', '.join(sorted(set(required)-set(p.ids))))
- for phrase in ['localStorage','фактической сверки','Никаких автоматических рассылок','Подготовка коммерческого предложения','Финансовых операций пока нет','Не подключено к банку']:
+ for phrase in ['localStorage','фактической сверки','Никаких автоматических рассылок','Подготовка коммерческого предложения','Финансовых операций пока нет','Не подключено к банку','Публичный email или телефон не означает согласия на рекламу','Не используй публичные контакты для рекламных сообщений без доказуемого предварительного согласия']:
   check(phrase.lower() in html.lower(),'Отсутствует обязательное ограничение или функция: '+phrase)
  check('sales-model.js' not in html,'Страница не должна подключать отсутствующий внешний модуль.')
  node=subprocess.run(['node','--version'],capture_output=True,text=True)
