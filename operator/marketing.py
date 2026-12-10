@@ -25,5 +25,7 @@ def can_send_marketing(consent: MarketingConsent, channel: str, now: datetime | 
     return granted <= current
 
 def require_marketing_consent(consent: MarketingConsent, channel: str) -> None:
+    from feature_flags import FeatureFlags
+    FeatureFlags.from_env().require("marketing")
     if not can_send_marketing(consent, channel):
         raise PermissionError("Нет действующего предварительного согласия на рекламные сообщения в этом канале.")

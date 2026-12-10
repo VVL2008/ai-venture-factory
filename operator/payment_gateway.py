@@ -57,4 +57,6 @@ def validate_payment_for_order(event: PaymentEvent, expected_order_id: int, expe
 class PaymentProvider:
     """Реализация создаётся отдельно для выбранного провайдера после договора и проверки."""
     def create_checkout(self, order_id: int, amount_kopecks: int, description: str, return_url: str) -> dict:
+        from feature_flags import FeatureFlags
+        FeatureFlags.from_env().require("payments")
         raise NotImplementedError("Сначала выберите и подключите платёжного провайдера.")

@@ -4,6 +4,7 @@ import os
 import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
+from feature_flags import FeatureFlags
 from xml.etree import ElementTree
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -63,7 +64,8 @@ def validate_xlsx(data: bytes) -> dict:
         raise InvalidWorkbook("Файл повреждён или имеет неверный формат.") from exc
 
 def store_xlsx(data: bytes, storage_dir: str | Path) -> tuple[Path, dict]:
-    """Сохраняет под случайным именем; не запускает файл и не считает его проверенным антивирусом."""
+    """Сохраняет под случайным именем; требует включённых проверок хранения и антивируса."""
+    FeatureFlags.from_env().require("files")
     metadata = validate_xlsx(data)
     root = Path(storage_dir).expanduser()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
