@@ -8,15 +8,27 @@ bot=importlib.util.module_from_spec(SPEC); SPEC.loader.exec_module(bot)
 class BotTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory(); self.db=bot.connect_db(Path(self.tmp.name)/"test.sqlite3")
-  self.sent=[]; self.original=bot.send_message; self.old_privacy=bot.PRIVACY_URL; self.old_owner=bot.OWNER_CHAT_ID
-  bot.PRIVACY_URL="https://example.org/privacy"; bot.OWNER_CHAT_ID="999"
+  self.sent=[]; self.original=bot.send_message; self.old_privacy=bot.PRIVACY_URL; self.old_owner=bot.OWNER_CHAT_ID; self.old_gate=bot.PD_COMPLIANCE_APPROVED
+  bot.PENDING_CONSENTS.clear(); bot.PRIVACY_URL="https://example.org/privacy"; bot.PD_COMPLIANCE_APPROVED=True; bot.OWNER_CHAT_ID="999"
   bot.send_message=lambda chat_id,text,keyboard=None:self.sent.append((chat_id,text,keyboard))
  def tearDown(self):
-  bot.send_message=self.original; bot.PRIVACY_URL=self.old_privacy; bot.OWNER_CHAT_ID=self.old_owner; self.db.close(); self.tmp.cleanup()
+  bot.send_message=self.original; bot.PRIVACY_URL=self.old_privacy; bot.OWNER_CHAT_ID=self.old_owner; bot.PD_COMPLIANCE_APPROVED=self.old_gate; bot.PENDING_CONSENTS.clear(); self.db.close(); self.tmp.cleanup()
  def update(self,n,text="/start",kind="private"):
   bot.handle_update({"update_id":n,"message":{"chat":{"id":101,"type":kind},"text":text}},self.db)
  def apply_request(self,base,volume):
   for n,t in enumerate(["Оставить заявку","Согласен","Клиент",volume,"Дубли и цены","Разово"],base): self.update(n,t)
+ def test_intake_blocked_until_compliance_gate(self):
+  bot.PD_COMPLIANCE_APPROVED=False
+  self.update(1,"Оставить заявку")
+  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM clients").fetchone()[0],0)
+  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM requests").fetchone()[0],0)
+  self.assertIn("пока отключён",self.sent[-1][1])
+ def test_no_client_record_before_separate_consent(self):
+  self.update(2,"Оставить заявку")
+  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM clients").fetchone()[0],0)
+  self.update(3,"Согласен")
+  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM clients").fetchone()[0],1)
+  self.assertEqual(self.db.execute("SELECT state FROM clients").fetchone()[0],"name")
  def test_myid_command(self):
   self.update(1,"/myid")
   self.assertIn("101",self.sent[-1][1])
