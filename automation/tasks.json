@@ -12,6 +12,7 @@
     {"id":"панель_продаж","action":"проверка_панели_продаж","enabled":true,"timeout_seconds":60},
     {"id":"персональные_обращения_и_воронка","action":"проверка_обращений","enabled":true,"timeout_seconds":60},
     {"id":"защитные_интеграции_автоматизации","action":"проверка_интеграций","enabled":true,"timeout_seconds":60},
-    {"id":"AI_оператор_и_защита_данных","action":"проверка_ai_оператора","enabled":true,"timeout_seconds":60}
+    {"id":"AI_оператор_и_защита_данных","action":"проверка_ai_оператора","enabled":true,"timeout_seconds":60},
+    {"id":"локальный_конвейер_AI_каталога","action":"проверка_ai_конвейера","enabled":true,"timeout_seconds":120}
   ]
 }
