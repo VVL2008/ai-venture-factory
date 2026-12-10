@@ -11,6 +11,7 @@ WEBHOOK_SECRET=os.environ.get("TELEGRAM_WEBHOOK_SECRET","")
 DB_PATH=Path(os.environ.get("OPERATOR_DB_PATH","operator-data/operator.sqlite3"))
 MAX_BODY=64*1024
 PORT=int(os.environ.get("PORT","8080"))
+BOT_MODE=os.environ.get("BOT_MODE","webhook").strip().lower()
 OWNER_CHAT_ID=os.environ.get("OWNER_CHAT_ID","").strip()
 # Утверждённый владельцем пакет. Не является разрешением принимать оплату.
 CATALOG_PRICE_500=900
@@ -77,6 +78,8 @@ def handle_update(update,db=None):
         db.execute("INSERT INTO clients(chat_id,state,created_at,updated_at) VALUES(?,?,?,?)",(chat_id,"idle",now,now))
         db.commit(); row=("idle",None,None,None,None,None)
     state,consent_at,name,volume,problem,frequency=row
+    if text=="/myid":
+        send_message(chat_id,f"Ваш числовой Telegram ID: {chat_id}. Это не секрет. Для настройки уведомлений владельца добавьте его в OWNER_CHAT_ID на устройстве или хостинге.",MENU); return
     if text=="/start":
         send_message(chat_id,"Здравствуйте! Я помощник КаталогПрофи. Помогаю принять заявку на проверку Excel-каталога. Типовой пакет: до 500 товаров, 900 ₽, срок 2 рабочих дня после согласования файла и условий. Бот не принимает оплату. Нестандартные условия, возвраты и споры — владельцу.",MENU); return
     if text=="/privacy":
@@ -204,8 +207,32 @@ def make_handler():
         def log_message(self,fmt,*args): print("[оператор] запрос обработан")
     return Handler
 
+def run_polling():
+    """Бесплатный режим для Termux: бот сам забирает обновления без публичного HTTPS-сервера."""
+    offset=None
+    print("[оператор] режим long polling запущен; остановка: Ctrl+C")
+    while True:
+        payload={"timeout":25,"allowed_updates":["message"]}
+        if offset is not None: payload["offset"]=offset
+        try:
+            updates=telegram_call("getUpdates",payload) or []
+            for update in updates:
+                handle_update(update)
+                update_id=update.get("update_id")
+                if isinstance(update_id,int): offset=max(offset or 0,update_id+1)
+        except KeyboardInterrupt:
+            print("[оператор] остановлен владельцем")
+            return
+        except Exception:
+            print("[оператор] временная ошибка связи; повтор через 5 секунд")
+            time.sleep(5)
+
 def main():
-    if not BOT_TOKEN or not WEBHOOK_SECRET: raise SystemExit("Нужны TELEGRAM_BOT_TOKEN и TELEGRAM_WEBHOOK_SECRET")
+    if not BOT_TOKEN: raise SystemExit("Нужен TELEGRAM_BOT_TOKEN")
+    if BOT_MODE=="polling":
+        run_polling()
+        return
+    if not WEBHOOK_SECRET: raise SystemExit("Для режима webhook нужен TELEGRAM_WEBHOOK_SECRET")
     ThreadingHTTPServer(("0.0.0.0",PORT),make_handler()).serve_forever()
 
 if __name__=="__main__": main()
