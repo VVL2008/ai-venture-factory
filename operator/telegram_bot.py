@@ -19,7 +19,8 @@ CATALOG_MAX_ITEMS=500
 CATALOG_DEADLINE_WORKDAYS=2
 PRIVACY_URL=os.environ.get("PRIVACY_URL","").strip()
 PD_COMPLIANCE_APPROVED=os.environ.get("PD_COMPLIANCE_APPROVED","0").strip()=="1"
-POLICY_VERSION="draft-2026-12-10"
+POLICY_VERSION=os.environ.get("PD_POLICY_VERSION","").strip()
+CONSENT_TEXT=CONSENT+"\nСогласие запрашивается отдельным сообщением. Если не согласны, выберите «Не согласен»."
 PENDING_CONSENTS=set()
 MENU=[["Узнать об услуге","Оставить заявку"],["Запросить счёт","Задать вопрос"],["Удалить мои данные"]]
 CONSENT=("Для ответа на заявку бот сохранит ваш Telegram ID и ответы о задаче. "
@@ -32,7 +33,11 @@ def connect_db(path=DB_PATH):
     db.execute("CREATE TABLE IF NOT EXISTS updates(update_id INTEGER PRIMARY KEY,created_at INTEGER NOT NULL)")
     db.execute("""CREATE TABLE IF NOT EXISTS clients(
       chat_id INTEGER PRIMARY KEY,state TEXT NOT NULL DEFAULT 'idle',consent_at INTEGER,
-      name TEXT,volume TEXT,problem TEXT,frequency TEXT,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)""")
+      name TEXT,volume TEXT,problem TEXT,frequency TEXT,consent_version TEXT,consent_text TEXT,
+      created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)""")
+    columns={row[1] for row in db.execute("PRAGMA table_info(clients)").fetchall()}
+    if "consent_version" not in columns: db.execute("ALTER TABLE clients ADD COLUMN consent_version TEXT")
+    if "consent_text" not in columns: db.execute("ALTER TABLE clients ADD COLUMN consent_text TEXT")
     db.execute("""CREATE TABLE IF NOT EXISTS requests(
       id INTEGER PRIMARY KEY AUTOINCREMENT,chat_id INTEGER NOT NULL,name TEXT,volume TEXT,
       problem TEXT,frequency TEXT,status TEXT NOT NULL DEFAULT 'new',created_at INTEGER NOT NULL)""")
@@ -124,18 +129,20 @@ def handle_update(update,db=None):
     if text=="Узнать об услуге":
         send_message(chat_id,"Проверяем XLSX-каталоги: дубли артикулов, пропуски и ошибки цен, похожие товары. Похожие позиции не объединяются автоматически. Стандартный пакет: до 500 товаров — 900 ₽, срок 2 рабочих дня после согласования файла и условий. Оплата пока оформляется только владельцем вручную после проверки платёжного провайдера.",MENU); return
     if text=="Оставить заявку":
-        if not PRIVACY_URL.startswith("https://") or not PD_COMPLIANCE_APPROVED:
+        if not PRIVACY_URL.startswith("https://") or not PD_COMPLIANCE_APPROVED or not POLICY_VERSION:
             send_message(chat_id,"Приём заявок пока отключён. Владелец завершает проверку политики, места хранения данных и обязательных уведомлений. Не отправляйте сюда персональные данные или файлы.",MENU); return
         PENDING_CONSENTS.add(chat_id)
-        send_message(chat_id,CONSENT+"\nСогласие запрашивается отдельным сообщением. Если не согласны, выберите «Не согласен».",[["Согласен","Не согласен"],["/stop"]]); return
+        send_message(chat_id,CONSENT_TEXT,[["Согласен","Не согласен"],["/stop"]]); return
     if text=="Не согласен" and chat_id in PENDING_CONSENTS:
         PENDING_CONSENTS.discard(chat_id)
         send_message(chat_id,"Без согласия заявку не сохраняю. Никакие сведения о заявке не записаны.",MENU); return
     if text=="Согласен" and chat_id in PENDING_CONSENTS:
         PENDING_CONSENTS.discard(chat_id)
-        db.execute("""INSERT INTO clients(chat_id,state,consent_at,created_at,updated_at)
-          VALUES(?,'name',?,?,?) ON CONFLICT(chat_id) DO UPDATE SET
-          state='name',consent_at=excluded.consent_at,updated_at=excluded.updated_at""",(chat_id,now,now,now))
+        db.execute("""INSERT INTO clients(chat_id,state,consent_at,consent_version,consent_text,created_at,updated_at)
+          VALUES(?,'name',?,?,?,?,?) ON CONFLICT(chat_id) DO UPDATE SET
+          state='name',consent_at=excluded.consent_at,consent_version=excluded.consent_version,
+          consent_text=excluded.consent_text,updated_at=excluded.updated_at""",
+          (chat_id,now,POLICY_VERSION,CONSENT_TEXT,now,now))
         db.commit()
         send_message(chat_id,"Согласие получено. Как к вам обращаться? Можно указать имя или название компании."); return
     if state=="name":
