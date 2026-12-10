@@ -15,7 +15,7 @@ for forbidden in ["mailto:", "Копировать обращение", "Отп�
     assert forbidden not in page, f"Небезопасный элемент остался: {forbidden}"
 
 launch = Path("docs/ПЛАН_ЗАПУСКА_ЗАВТРА.md").read_text(encoding="utf-8")
-for phrase in ["без холодной рассылки", "не принимать файл", "не отправлять им рекламные", "900 ₽", "ERID", "статья 18.1"]:
+for phrase in ["без холодной рассылки", "не принимать файл", "без доказуемого предварительного согласия не отправлять", "900 ₽", "ERID", "статья 18.1"]:
     assert phrase in launch, f"В плане запуска отсутствует: {phrase}"
 
 replies = Path("docs/ШАБЛОНЫ_ОТВЕТОВ_НА_ВХОДЯЩИЕ_ЗАЯВКИ.md").read_text(encoding="utf-8")
