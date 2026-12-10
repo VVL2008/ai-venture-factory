@@ -336,6 +336,33 @@ def request_intake_enabled_message() -> str:
     )
 
 
+def queue_ai_question_draft(db: sqlite3.Connection, owner_chat_id: int, request_id: int, question: str) -> bool:
+    """Создаёт только внутренний черновик; внешняя передача закрыта тремя флагами."""
+    if not (
+        os.environ.get("AI_ENABLED") == "1"
+        and os.environ.get("AI_DATA_TRANSFER_REVIEWED") == "1"
+        and os.environ.get("AI_QUESTION_DRAFTS_ENABLED") == "1"
+    ):
+        return False
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from ai_operator import draft_customer_answer
+        draft = draft_customer_answer(question)
+        queue_message(
+            db, owner_chat_id,
+            f"AI-ЧЕРНОВИК ПО ВОПРОСУ №{request_id} (НЕ ОТПРАВЛЕН КЛИЕНТУ)\n"
+            f"{draft.text}\n\nПроверка владельца обязательна. Ответить клиенту: "
+            f"/reply {request_id} текст"
+        )
+        return True
+    except Exception as exc:
+        # Не журналируем вопрос, ответ модели, URL, ключ или текст исключения.
+        queue_message(db, owner_chat_id,
+            f"AI-черновик по вопросу №{request_id} не создан ({type(exc).__name__}). "
+            "Ответь вручную через /reply.")
+        return False
+
+
 def owner_only(chat_id: int) -> bool:
     return bool(OWNER_CHAT_ID.isdigit() and str(chat_id) == OWNER_CHAT_ID)
 
@@ -548,6 +575,7 @@ def handle_update(update: dict, db: sqlite3.Connection | None = None) -> bool:
                 add_audit(db, request_id, "question_created", None, "question_new", "customer")
                 if OWNER_CHAT_ID.isdigit():
                     queue_message(db, int(OWNER_CHAT_ID), f"Новый вопрос №{request_id}. Открой /order {request_id}; ответь /reply {request_id} текст.")
+                    queue_ai_question_draft(db, int(OWNER_CHAT_ID), request_id, question)
                 queue_message(db, chat_id, f"Вопрос №{request_id} принят. Владелец ответит вручную, когда сможет.", MENU)
         elif state == "name" and row:
             if len(text) < 2:

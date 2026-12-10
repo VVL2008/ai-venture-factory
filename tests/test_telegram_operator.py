@@ -106,4 +106,26 @@ class BotTests(unittest.TestCase):
    bot.run_polling()
   handler.assert_called_once_with(sample,self.db); self.assertEqual(api.call_args_list[1].args[1]["offset"],142)
 
+ def test_ai_question_draft_is_off_by_default(self):
+  self.assertFalse(bot.queue_ai_question_draft(self.db,999,1,"Как проверить каталог?"))
+  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM outbox").fetchone()[0],0)
+ def test_ai_question_draft_goes_only_to_owner(self):
+  import sys
+  sys.path.insert(0,str(Path(__file__).parents[1]/"operator"))
+  from ai_operator import AIDraft
+  with patch.dict("os.environ",{"AI_ENABLED":"1","AI_DATA_TRANSFER_REVIEWED":"1","AI_QUESTION_DRAFTS_ENABLED":"1"}):
+   with patch("ai_operator.draft_customer_answer",return_value=AIDraft("Проверьте файл.",True,"Проверка владельца")):
+    self.assertTrue(bot.queue_ai_question_draft(self.db,999,7,"Как проверить каталог?"))
+  row=self.db.execute("SELECT chat_id,text FROM outbox").fetchone()
+  self.assertEqual(row["chat_id"],999)
+  self.assertIn("НЕ ОТПРАВЛЕН КЛИЕНТУ",row["text"])
+  self.assertIn("/reply 7",row["text"])
+ def test_ai_question_with_personal_data_never_reaches_model(self):
+  import sys
+  sys.path.insert(0,str(Path(__file__).parents[1]/"operator"))
+  with patch.dict("os.environ",{"AI_ENABLED":"1","AI_DATA_TRANSFER_REVIEWED":"1","AI_QUESTION_DRAFTS_ENABLED":"1"}):
+   with patch("ai_operator.draft_customer_answer",side_effect=AssertionError("API must not be called")):
+    self.assertFalse(bot.queue_ai_question_draft(self.db,999,8,"Мой телефон +7 999 123-45-67"))
+  self.assertIn("AI-черновик",self.texts(999)[0])
+
 if __name__=="__main__": unittest.main()
