@@ -74,6 +74,19 @@
       </div>
     </section>
 
+    <section aria-labelledby="demo-report">
+      <h2 id="demo-report">Пример результата проверки</h2>
+      <p class="lead">Ниже — фрагмент отчёта на синтетическом тестовом каталоге из 5 товаров. Это демонстрация формата, а не результат обработки клиентского файла.</p>
+      <div class="grid">
+        <article class="card"><div class="symbol" aria-hidden="true">5</div><h3>Товаров обработано</h3><p>Все 5 строк попали в итоговый лист «Каталог».</p></article>
+        <article class="card"><div class="symbol" aria-hidden="true">1</div><h3>Повтор артикула</h3><p>Артикул A-101 · «Телефон X 128 ГБ» · причина: повтор артикула.</p></article>
+        <article class="card"><div class="symbol" aria-hidden="true">1</div><h3>Проблема с ценой</h3><p>«Зарядное устройство» · цена отсутствует или не распознана.</p></article>
+      </div>
+      <div class="limits">
+        <strong>Состав тестового XLSX:</strong> лист «Каталог» — 5 строк; «Дубликаты» — 1 запись; «Ошибки» — 1 запись; «Похожие товары» — 0 записей. Исходный файл не изменялся. Похожие позиции не объединяются автоматически. На реальных каталогах результат зависит от структуры и качества исходных данных.
+      </div>
+    </section>
+
     <section aria-labelledby="result">
       <h2 id="result">Что входит в стандартный пакет за 900 ₽</h2>
       <div class="grid">
