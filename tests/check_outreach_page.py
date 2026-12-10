@@ -13,4 +13,20 @@ missing = [item for item in required if item not in page]
 assert not missing, f"Не найдены обязательные элементы: {missing}"
 for forbidden in ["mailto:", "Копировать обращение", "Отправлено вручную", "zakaz@", "agora@"]:
     assert forbidden not in page, f"Небезопасный элемент остался: {forbidden}"
-print("Контроль рекламных согласий: неподтверждённая отправка закрыта, контакты удалены — OK")
+
+launch = Path("docs/ПЛАН_ЗАПУСКА_ЗАВТРА.md").read_text(encoding="utf-8")
+for phrase in ["без холодной рассылки", "не принимать файл", "не отправлять рекламу", "900 ₽"]:
+    assert phrase in launch, f"В плане запуска отсутствует: {phrase}"
+
+replies = Path("docs/ШАБЛОНЫ_ОТВЕТОВ_НА_ВХОДЯЩИЕ_ЗАЯВКИ.md").read_text(encoding="utf-8")
+assert "только в ответ на сообщение" in replies
+assert "не являются доказательством согласия" in replies
+
+segments = Path("docs/ИССЛЕДОВАНИЕ_СЕГМЕНТОВ_КАТАЛОГПРОФИ.md").read_text(encoding="utf-8")
+assert "не список для рассылки" in segments
+assert "не отправлять рекламные письма" in segments
+
+landing = Path("catalog-profi/index.html").read_text(encoding="utf-8")
+assert "самостоятельно отправить" in landing
+assert "сайт не сохраняет введённые данные" in landing
+print("Проверка безопасного запуска: холодная реклама закрыта, входящие сценарии и границы данных подтверждены — OK")
