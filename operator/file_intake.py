@@ -63,9 +63,11 @@ def validate_xlsx(data: bytes) -> dict:
     except (zipfile.BadZipFile, ElementTree.ParseError, OSError, KeyError) as exc:
         raise InvalidWorkbook("Файл повреждён или имеет неверный формат.") from exc
 
-def store_xlsx(data: bytes, storage_dir: str | Path) -> tuple[Path, dict]:
-    """Сохраняет под случайным именем; требует включённых проверок хранения и антивируса."""
+def store_xlsx(data: bytes, storage_dir: str | Path, scanner=None) -> tuple[Path, dict]:
+    """Сохраняет только после проверки XLSX и явного результата антивирусного сканера."""
     FeatureFlags.from_env().require("files")
+    if scanner is None or scanner(data) is not True:
+        raise InvalidWorkbook("Файл не сохранён: нет подтверждённого результата антивирусного сканирования.")
     metadata = validate_xlsx(data)
     root = Path(storage_dir).expanduser()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)

@@ -40,7 +40,7 @@ class IntegrationTests(unittest.TestCase):
   wb=Workbook(); wb.active["A1"]="товар"; stream=io.BytesIO(); wb.save(stream); data=stream.getvalue()
   meta=validate_xlsx(data); self.assertEqual(meta["sheets"],1)
   with tempfile.TemporaryDirectory() as td:
-   path,info=store_xlsx(data,td)
+   path,info=store_xlsx(data,td,scanner=lambda content: True)
    self.assertTrue(path.exists()); self.assertEqual(path.stat().st_mode&0o777,0o600)
    self.assertEqual(Path(td).stat().st_mode&0o777,0o700)
  def test_file_storage_fails_closed(self):
@@ -53,6 +53,13 @@ class IntegrationTests(unittest.TestCase):
    os.environ.pop(key,None)
   with self.assertRaises(FeatureDisabled): complete("тест")
   with self.assertRaises(FeatureDisabled): TaxPartner().issue_receipt(ReceiptRequest(1,90000,"Услуга","individual"))
+ def test_file_storage_requires_scanner(self):
+  for key in ["FILE_INTAKE_ENABLED","PD_FILE_STORAGE_REVIEWED","FILE_ANTIVIRUS_REVIEWED"]:
+   os.environ[key]="1"
+  with tempfile.TemporaryDirectory() as td:
+   with self.assertRaises(InvalidWorkbook): store_xlsx(b"bad",td)
+  for key in ["FILE_INTAKE_ENABLED","PD_FILE_STORAGE_REVIEWED","FILE_ANTIVIRUS_REVIEWED"]:
+   os.environ.pop(key,None)
  def test_invalid_xlsx_rejected(self):
   with self.assertRaises(InvalidWorkbook): validate_xlsx(b"not excel")
   with self.assertRaises(InvalidWorkbook): validate_xlsx(b"")
