@@ -51,7 +51,6 @@ VOLUME_OPTIONS = [["До 300", "301–500"], ["501–1000", "Более 1000"], 
 PROBLEM_OPTIONS = [["Дубли и артикулы", "Ошибки цен"], ["Похожие товары", "Полная проверка"]]
 FREQUENCY_OPTIONS = [["Разово", "Еженедельно"], ["Ежемесячно", "По необходимости"]]
 PENDING_CONSENTS: dict[int, str] = {}
-PUBLIC_QUESTION_MODE: set[int] = set()
 BACKUP_REQUESTS: set[int] = set()
 RATE_LIMIT: dict[int, list[float]] = {}
 STOP_EVENT = threading.Event()
@@ -573,7 +572,6 @@ def handle_update(update: dict, db: sqlite3.Connection | None = None) -> bool:
                 "Стандарт: до 500 товаров — 900 ₽, срок 2 рабочих дня после согласования исходника и старта. "
                 "Свыше 500 товаров — индивидуальная оценка. Бот не принимает оплату.", MENU)
         elif text == "Задать вопрос":
-            PUBLIC_QUESTION_MODE.add(chat_id)
             queue_message(
                 db, chat_id,
                 "Задайте общий вопрос об услуге одним сообщением. Я отвечу по цене, срокам, "
@@ -684,7 +682,6 @@ def handle_update(update: dict, db: sqlite3.Connection | None = None) -> bool:
         else:
             # Свободный текст в обычном состоянии трактуем как общий FAQ-вопрос.
             # Не записываем текст в БД и не отправляем его внешним AI-сервисам.
-            PUBLIC_QUESTION_MODE.discard(chat_id)
             queue_message(db, chat_id, public_faq_answer(text), MENU)
 
         db.commit()
