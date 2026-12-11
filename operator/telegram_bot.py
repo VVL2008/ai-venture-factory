@@ -331,6 +331,9 @@ def clean_text(value: str, limit: int = MAX_TEXT) -> str:
 def public_faq_answer(text: str) -> str:
     """Отвечает на общие вопросы без сохранения текста и персональных данных."""
     q = clean_text(text, MAX_TEXT).casefold().replace("ё", "е")
+    if any(word in q for word in ("заказ", "оформ", "заяв", "купить", "начать")):
+        return (request_intake_enabled_message() if not intake_is_enabled()
+                else "Чтобы оформить запрос, нажмите «Оставить заявку» и следуйте инструкциям бота.")
     if any(word in q for word in ("цен", "стоим", "сколько", "900")):
         return (f"Стандартная проверка каталога до {CATALOG_MAX_ITEMS} товаров стоит {CATALOG_PRICE} ₽. "
                 "Если товаров больше 500, стоимость оценивается отдельно.")
@@ -349,9 +352,6 @@ def public_faq_answer(text: str) -> str:
     if any(word in q for word in ("оплат", "счет", "счёт", "чек", "перевод")):
         return ("Бот не принимает оплату и не выставляет счета автоматически. "
                 "Порядок оплаты и документы согласуются с владельцем вручную до начала работ.")
-    if any(word in q for word in ("заказ", "оформ", "заяв", "купить", "начать")):
-        return (request_intake_enabled_message() if not intake_is_enabled()
-                else "Чтобы оформить запрос, нажмите «Оставить заявку» и следуйте инструкциям бота.")
     if any(word in q for word in ("файл отправ", "прикреп", "загруз", "документ")):
         return ("Пожалуйста, пока не отправляйте файлы в Telegram. Передача и безопасное хранение "
                 "клиентских каталогов ещё не включены.")
