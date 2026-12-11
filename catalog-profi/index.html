@@ -140,24 +140,51 @@
         <label class="consent"><input type="checkbox" name="consent" required> <span>Я согласен открыть Telegram и самостоятельно отправить указанные выше сведения для ответа на мой запрос. Понимаю, что сайт не сохраняет введённые данные и не отправляет их автоматически. Это не подписка на рассылку и не согласие на будущие рекламные сообщения.</span></label>
         <button class="button" type="submit">Подготовить запрос в Telegram</button>
         <p class="form-status" id="form-status" role="status" aria-live="polite"></p>
+        <textarea id="request-message" readonly hidden aria-label="Текст заявки"></textarea>
+        <button class="button" id="copy-request" type="button" hidden>Скопировать заявку</button>
+        <a class="button" id="open-telegram" href="https://t.me/Vovan_vladimir77" target="_blank" rel="noopener noreferrer" hidden>Открыть чат Telegram</a>
       </form>
       <p class="note">Не отправляйте конфиденциальные файлы и персональные данные через эту форму. Не прикладывайте файлы. Способ передачи исходного XLSX согласуем отдельно до начала работы.</p>
     </section>
     <script>
-      document.getElementById("request-form").addEventListener("submit", function (event) {
+      const requestForm = document.getElementById("request-form");
+      const requestMessage = document.getElementById("request-message");
+      const copyRequest = document.getElementById("copy-request");
+      const openTelegram = document.getElementById("open-telegram");
+
+      requestForm.addEventListener("submit", function (event) {
         event.preventDefault();
-        const form = event.currentTarget;
-        if (!form.reportValidity()) return;
-        const data = new FormData(form);
-        const message = [
+        if (!requestForm.reportValidity()) return;
+
+        const data = new FormData(requestForm);
+        requestMessage.value = [
           "Здравствуйте! Хочу узнать стоимость проверки каталога в КаталогПрофи.",
           "Размер: " + data.get("volume"),
           "Задача: " + data.get("problem"),
           "Частота обновления: " + data.get("frequency"),
           "Срок: " + data.get("urgency")
-        ].join("\\n");
-        document.getElementById("form-status").textContent = "Открываем Telegram. Проверьте текст и отправьте сообщение самостоятельно.";
-        window.location.href = "https://t.me/Vovan_vladimir77?text=" + encodeURIComponent(message);
+        ].join("\n");
+
+        requestMessage.hidden = false;
+        copyRequest.hidden = false;
+        openTelegram.hidden = false;
+        document.getElementById("form-status").textContent =
+          "Заявка подготовлена. Скопируйте текст, затем откройте чат и вставьте его.";
+        requestMessage.focus();
+        requestMessage.select();
+      });
+
+      copyRequest.addEventListener("click", async function () {
+        try {
+          await navigator.clipboard.writeText(requestMessage.value);
+          document.getElementById("form-status").textContent =
+            "Текст скопирован. Откройте Telegram и вставьте его в чат.";
+        } catch (error) {
+          requestMessage.focus();
+          requestMessage.select();
+          document.getElementById("form-status").textContent =
+            "Автокопирование недоступно. Выделите текст и скопируйте вручную.";
+        }
       });
     </script>
 
