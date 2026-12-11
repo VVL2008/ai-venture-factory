@@ -66,7 +66,7 @@ class BotTests(unittest.TestCase):
   self.assertEqual(self.db.execute("SELECT COUNT(*) FROM requests").fetchone()[0],0)
  def test_public_faq_price_and_scope(self):
   self.assertIn("900 ₽",bot.public_faq_answer("Сколько стоит проверка?"))
-  self.assertIn("не объединяются",bot.public_faq_answer("Объединяются ли похожие товары?"))
+  self.assertIn("Автоматического объединения",bot.public_faq_answer("Объединяются ли похожие товары?"))
  def test_public_faq_does_not_save_free_text(self):
   question="Сколько стоит проверка каталога?"
   self.update(42,question)
