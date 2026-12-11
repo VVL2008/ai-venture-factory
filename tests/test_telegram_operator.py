@@ -54,12 +54,25 @@ class BotTests(unittest.TestCase):
   for i,t in enumerate(["Оставить заявку","Согласен","Клиент","Пропустить","примерно 500"]): self.update(30+i,t)
   self.assertEqual(self.db.execute("SELECT state FROM clients").fetchone()[0],"volume")
   self.assertTrue(any("кнопками" in t for t in self.texts(101)))
- def test_question_requires_consent_and_creates_ticket(self):
-  self.update(40,"Задать вопрос"); self.assertEqual(self.db.execute("SELECT COUNT(*) FROM clients").fetchone()[0],0)
-  self.update(41,"Согласен"); self.update(42,"Как передать тестовый файл?")
-  r=self.db.execute("SELECT kind,status,consent_version FROM requests").fetchone()
-  self.assertEqual(tuple(r),("question","question_new","test-v1"))
-  self.assertTrue(any("Новый вопрос №1" in t for t in self.texts(999)))
+ def test_public_question_button_opens_faq_without_collecting_data(self):
+  self.update(40,"Задать вопрос")
+  self.assertIn("общий вопрос",self.texts(101)[-1])
+  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM clients").fetchone()[0],0)
+  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM requests").fetchone()[0],0)
+ def test_public_faq_answers_direct_text_without_persisting_it(self):
+  self.update(41,"Хочу проверить каталог на 100 товаров. Как оформить заказ?")
+  self.assertIn("временно выключен",self.texts(101)[-1])
+  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM clients").fetchone()[0],0)
+  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM requests").fetchone()[0],0)
+ def test_public_faq_price_and_scope(self):
+  self.assertIn("900 ₽",bot.public_faq_answer("Сколько стоит проверка?"))
+  self.assertIn("не объединяются",bot.public_faq_answer("Объединяются ли похожие товары?"))
+ def test_public_faq_does_not_save_free_text(self):
+  question="Сколько стоит проверка каталога?"
+  self.update(42,question)
+  self.assertIn("900 ₽",self.texts(101)[-1])
+  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM clients").fetchone()[0],0)
+  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM requests").fetchone()[0],0)
  def test_order_state_machine(self):
   self.lead(50); self.update(60,"Запросить счёт")
   self.assertEqual(self.db.execute("SELECT status FROM requests").fetchone()[0],"invoice_requested")
