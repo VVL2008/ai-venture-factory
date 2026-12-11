@@ -90,13 +90,25 @@ def similarity(a, b):
 
 
 def process(source, destination):
+    source = Path(source).expanduser().resolve()
+    destination = Path(destination).expanduser().resolve()
+
+    if source == destination:
+        raise ValueError("Исходный файл и отчёт должны иметь разные пути.")
+    if not source.is_file():
+        raise FileNotFoundError(f"Исходный файл не найден: {source}")
+
     wb = load_workbook(source, data_only=True)
     ws = wb.active
     headers = [norm(c.value) for c in ws[1]]
 
     columns = {field: find_column(headers, field) for field in ALIASES}
     if columns["name"] is None:
+        wb.close()
         raise ValueError("Не найден столбец «Название» или «Наименование».")
+    if columns["price"] is None:
+        wb.close()
+        raise ValueError("Не найден обязательный столбец «Цена» или «Стоимость».")
 
     result = Workbook()
     clean = result.active

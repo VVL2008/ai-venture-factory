@@ -113,3 +113,25 @@ def test_invalid_excel_file_is_rejected(tmp_path):
 
     with pytest.raises((InvalidFileException, BadZipFile)):
         process(source, output)
+
+
+def test_missing_price_column_is_rejected(tmp_path):
+    source = tmp_path / "input.xlsx"
+    output = tmp_path / "output.xlsx"
+    make_catalog(source, ["Артикул", "Название"], [["A1", "Телефон"]])
+
+    with pytest.raises(ValueError, match="Цена"):
+        process(source, output)
+
+    assert not output.exists()
+
+
+def test_same_input_and_output_path_is_rejected(tmp_path):
+    source = tmp_path / "input.xlsx"
+    make_catalog(source, ["Артикул", "Название", "Цена"], [["A1", "Телефон", 100]])
+    original = source.read_bytes()
+
+    with pytest.raises(ValueError, match="разные пути"):
+        process(source, source)
+
+    assert source.read_bytes() == original
