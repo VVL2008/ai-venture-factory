@@ -66,9 +66,11 @@ def validate_xlsx(data: bytes) -> dict:
 def store_xlsx(data: bytes, storage_dir: str | Path, scanner=None) -> tuple[Path, dict]:
     """Сохраняет только после проверки XLSX и явного результата антивирусного сканера."""
     FeatureFlags.from_env().require("files")
+    # Сначала структурная проверка: не передаём заведомо неверные данные
+    # антивирусному адаптеру и не вызываем его без валидного XLSX.
+    metadata = validate_xlsx(data)
     if scanner is None or scanner(data) is not True:
         raise InvalidWorkbook("Файл не сохранён: нет подтверждённого результата антивирусного сканирования.")
-    metadata = validate_xlsx(data)
     root = Path(storage_dir).expanduser()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
