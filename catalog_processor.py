@@ -163,11 +163,15 @@ def process(source, destination):
 
         reason = ""
         if match_key in seen:
-            reason = "Повтор артикула" if sku else "Совпадение названия и бренда"
+            previous = seen[match_key]
+            if sku and key(previous["name"]) != key(name):
+                reason = "Конфликт артикула"
+            else:
+                reason = "Повтор артикула" if sku else "Совпадение названия и бренда"
             duplicate_count += 1
             duplicates.append([row_number, sku, name, reason])
         else:
-            seen[match_key] = row_number
+            seen[match_key] = {"row": row_number, "name": name}
 
         if problems:
             error_count += 1
@@ -238,6 +242,11 @@ def process(source, destination):
                 checked_pairs.add(pair)
 
                 if first["match_key"] == second["match_key"]:
+                    continue
+
+                first_brand = key(first["brand"])
+                second_brand = key(second["brand"])
+                if first_brand and second_brand and first_brand != second_brand:
                     continue
 
                 score = similarity(first["name"], second["name"])

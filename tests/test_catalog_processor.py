@@ -135,3 +135,61 @@ def test_same_input_and_output_path_is_rejected(tmp_path):
         process(source, source)
 
     assert source.read_bytes() == original
+
+
+def test_same_sku_with_different_names_is_reported_as_conflict(tmp_path):
+    source = tmp_path / "input.xlsx"
+    output = tmp_path / "output.xlsx"
+
+    make_catalog(
+        source,
+        ["Артикул", "Название", "Бренд", "Цена"],
+        [
+            ["A1", "Samsung Galaxy A54", "Samsung", 20000],
+            ["A1", "iPhone 15", "Samsung", 50000],
+        ],
+    )
+
+    process(source, output)
+    duplicates = read_sheet(output, "Дубликаты")
+
+    assert len(duplicates) == 2
+    assert "Конфликт артикула" in str(duplicates[1])
+
+
+def test_same_sku_from_different_brands_is_not_duplicate(tmp_path):
+    source = tmp_path / "input.xlsx"
+    output = tmp_path / "output.xlsx"
+
+    make_catalog(
+        source,
+        ["Артикул", "Название", "Бренд", "Цена"],
+        [
+            ["A1", "Телефон", "Samsung", 20000],
+            ["A1", "Телефон", "Xiaomi", 15000],
+        ],
+    )
+
+    process(source, output)
+    duplicates = read_sheet(output, "Дубликаты")
+
+    assert len(duplicates) == 1
+
+
+def test_similar_names_from_different_brands_are_not_matched(tmp_path):
+    source = tmp_path / "input.xlsx"
+    output = tmp_path / "output.xlsx"
+
+    make_catalog(
+        source,
+        ["Артикул", "Название", "Бренд", "Цена"],
+        [
+            ["A1", "Кабель USB-C 2 метра", "Baseus", 500],
+            ["A2", "Кабель USB-C 2 метра", "Ugreen", 600],
+        ],
+    )
+
+    process(source, output)
+    similar = read_sheet(output, "Похожие товары")
+
+    assert len(similar) == 1
