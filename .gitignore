@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Secrets and environment
+.env
+.env.*
+!.env.example
+
+# Databases and logs
+*.sqlite
+*.sqlite3
+*.db
+*.log
+
+# Private customer data
+customer_uploads/
+private/
