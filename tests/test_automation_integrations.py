@@ -54,6 +54,16 @@ class IntegrationTests(unittest.TestCase):
    os.environ.pop(key,None)
   with self.assertRaises(FeatureDisabled): complete("тест")
   with self.assertRaises(FeatureDisabled): TaxPartner().issue_receipt(ReceiptRequest(1,90000,"Услуга","individual"))
+ def test_invalid_xlsx_is_rejected_before_scanner_runs(self):
+  for key in ["FILE_INTAKE_ENABLED","PD_FILE_STORAGE_REVIEWED","FILE_ANTIVIRUS_REVIEWED"]:
+   os.environ[key]="1"
+  called=[]
+  with tempfile.TemporaryDirectory() as td:
+   with self.assertRaises(InvalidWorkbook):
+    store_xlsx(b"not an xlsx",td,scanner=lambda content: called.append(True) or True)
+  self.assertEqual(called,[])
+  for key in ["FILE_INTAKE_ENABLED","PD_FILE_STORAGE_REVIEWED","FILE_ANTIVIRUS_REVIEWED"]:
+   os.environ.pop(key,None)
  def test_file_storage_requires_scanner(self):
   for key in ["FILE_INTAKE_ENABLED","PD_FILE_STORAGE_REVIEWED","FILE_ANTIVIRUS_REVIEWED"]:
    os.environ[key]="1"
