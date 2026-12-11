@@ -18,7 +18,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 WEBHOOK_SECRET = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "").strip()
 DB_PATH = Path(os.environ.get("OPERATOR_DB_PATH", "operator-data/operator.sqlite3")).expanduser()
@@ -51,6 +51,7 @@ VOLUME_OPTIONS = [["До 300", "301–500"], ["501–1000", "Более 1000"], 
 PROBLEM_OPTIONS = [["Дубли и артикулы", "Ошибки цен"], ["Похожие товары", "Полная проверка"]]
 FREQUENCY_OPTIONS = [["Разово", "Еженедельно"], ["Ежемесячно", "По необходимости"]]
 PENDING_CONSENTS: dict[int, str] = {}
+PUBLIC_QUESTION_MODE: set[int] = set()
 BACKUP_REQUESTS: set[int] = set()
 RATE_LIMIT: dict[int, list[float]] = {}
 STOP_EVENT = threading.Event()
@@ -328,6 +329,39 @@ def clean_text(value: str, limit: int = MAX_TEXT) -> str:
     return value[:limit]
 
 
+def public_faq_answer(text: str) -> str:
+    """Отвечает на общие вопросы без сохранения текста и персональных данных."""
+    q = clean_text(text, MAX_TEXT).casefold().replace("ё", "е")
+    if any(word in q for word in ("цен", "стоим", "сколько", "900")):
+        return (f"Стандартная проверка каталога до {CATALOG_MAX_ITEMS} товаров стоит {CATALOG_PRICE} ₽. "
+                "Если товаров больше 500, стоимость оценивается отдельно.")
+    if any(word in q for word in ("срок", "долго", "когда", "дня", "достав")):
+        return (f"Срок стандартной проверки — до {CATALOG_DEADLINE_WORKDAYS} рабочих дней "
+                "после согласования исходного файла и начала работ.")
+    if any(word in q for word in ("что провер", "проверя", "услуг", "входит", "каталог")):
+        return ("Проверяем Excel-каталог: ищем дубли артикулов, ошибки и пропуски цен, "
+                "а также похожие товары. Похожие позиции отмечаются для проверки и автоматически не объединяются.")
+    if any(word in q for word in ("отчет", "результат", "файл", "листы", "excel", "xlsx")):
+        return ("Результат — отдельный Excel-отчёт. В проверенном формате есть листы «Каталог», "
+                "«Дубликаты», «Ошибки» и «Похожие товары». Исходный файл не изменяется.")
+    if any(word in q for word in ("объедин", "слиян", "похож")):
+        return ("Похожие товары только отмечаются в отчёте для ручной проверки. "
+                "Автоматического объединения позиций нет.")
+    if any(word in q for word in ("оплат", "счет", "счёт", "чек", "перевод")):
+        return ("Бот не принимает оплату и не выставляет счета автоматически. "
+                "Порядок оплаты и документы согласуются с владельцем вручную до начала работ.")
+    if any(word in q for word in ("заказ", "оформ", "заяв", "купить", "начать")):
+        return (request_intake_enabled_message() if not intake_is_enabled()
+                else "Чтобы оформить запрос, нажмите «Оставить заявку» и следуйте инструкциям бота.")
+    if any(word in q for word in ("файл отправ", "прикреп", "загруз", "документ")):
+        return ("Пожалуйста, пока не отправляйте файлы в Telegram. Передача и безопасное хранение "
+                "клиентских каталогов ещё не включены.")
+    if any(word in q for word in ("контакт", "связ", "оператор", "человек", "владел")):
+        return "Вы можете задать здесь общий вопрос об услуге. Индивидуальные обращения пока не принимаются."
+    return ("Я могу ответить на общие вопросы о цене, сроках, составе проверки, Excel-отчёте и оплате. "
+            "Не отправляйте персональные данные, файлы или сведения о клиентах.")
+
+
 def request_intake_enabled_message() -> str:
     return (
         "Приём заявок временно выключен до завершения проверки политики, "
@@ -538,12 +572,20 @@ def handle_update(update: dict, db: sqlite3.Connection | None = None) -> bool:
                 "похожие товары. Похожие позиции не объединяются автоматически.\n"
                 "Стандарт: до 500 товаров — 900 ₽, срок 2 рабочих дня после согласования исходника и старта. "
                 "Свыше 500 товаров — индивидуальная оценка. Бот не принимает оплату.", MENU)
-        elif text in ("Оставить заявку", "Задать вопрос"):
+        elif text == "Задать вопрос":
+            PUBLIC_QUESTION_MODE.add(chat_id)
+            queue_message(
+                db, chat_id,
+                "Задайте общий вопрос об услуге одним сообщением. Я отвечу по цене, срокам, "
+                "составу проверки, отчёту и оплате. Текст вопроса не сохраняется. "
+                "Не отправляйте персональные данные и файлы.",
+                MENU,
+            )
+        elif text == "Оставить заявку":
             if not intake_is_enabled():
                 queue_message(db, chat_id, request_intake_enabled_message(), MENU)
             else:
-                purpose = "catalog" if text == "Оставить заявку" else "question"
-                PENDING_CONSENTS[chat_id] = purpose
+                PENDING_CONSENTS[chat_id] = "catalog"
                 queue_message(db, chat_id, consent_text(), [["Согласен", "Не согласен"], ["/stop"]])
         elif text == "Не согласен" and chat_id in PENDING_CONSENTS:
             PENDING_CONSENTS.pop(chat_id, None)
@@ -640,7 +682,10 @@ def handle_update(update: dict, db: sqlite3.Connection | None = None) -> bool:
                     f"Клиент запросил счёт по заявке №{request['id']}. Проверь объём и условия, вручную выставь счёт в «Мой налог» и отправь его клиенту. Затем /invoice_issued {request['id']}. После проверки денег в банке — /paid {request['id']}.")
                 queue_message(db, chat_id, "Запрос передан владельцу. Он проверит условия и вручную оформит счёт через «Мой налог». Бот не принимает оплату.", MENU)
         else:
-            queue_message(db, chat_id, "Не понял команду. Выберите действие в меню или отправьте /start.", MENU)
+            # Свободный текст в обычном состоянии трактуем как общий FAQ-вопрос.
+            # Не записываем текст в БД и не отправляем его внешним AI-сервисам.
+            PUBLIC_QUESTION_MODE.discard(chat_id)
+            queue_message(db, chat_id, public_faq_answer(text), MENU)
 
         db.commit()
         if chat_id in BACKUP_REQUESTS:
