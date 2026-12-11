@@ -61,7 +61,7 @@ class BotTests(unittest.TestCase):
   self.assertEqual(self.db.execute("SELECT COUNT(*) FROM requests").fetchone()[0],0)
  def test_public_faq_answers_direct_text_without_persisting_it(self):
   self.update(41,"Хочу проверить каталог на 100 товаров. Как оформить заказ?")
-  self.assertIn("временно выключен",self.texts(101)[-1])
+  self.assertIn("нажмите «Оставить заявку»",self.texts(101)[-1])
   self.assertEqual(self.db.execute("SELECT COUNT(*) FROM clients").fetchone()[0],0)
   self.assertEqual(self.db.execute("SELECT COUNT(*) FROM requests").fetchone()[0],0)
  def test_public_faq_price_and_scope(self):
